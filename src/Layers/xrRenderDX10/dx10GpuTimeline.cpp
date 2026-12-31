@@ -82,6 +82,7 @@ namespace
 
 	struct frame_slot
 	{
+		bool lens = false; // PiP scopes: this frame drew the scope view
 		ID3D11Query* disjoint = nullptr;
 		// Frame start, frame end, after Present, and the next frame's first stamp
 		ID3D11Query* bracket[4] = {};
@@ -232,6 +233,7 @@ namespace
 	xr_vector<frame_acc> acc;
 	xr_vector<history> hist;
 	xr_vector<log_stat> log_acc;
+	xr_vector<log_stat> log_lens; // PiP scopes: the same, scope view frames only
 	frame_mark marks[hist_cap];
 	u32 marks_next = 0;
 	u32 marks_count = 0;
@@ -280,6 +282,7 @@ namespace
 		acc.emplace_back();
 		hist.emplace_back();
 		log_acc.emplace_back();
+		log_lens.emplace_back();
 	}
 
 	u32 name_id(LPCWSTR name)
@@ -782,14 +785,19 @@ namespace
 			h.next = (h.next + 1) % hist_cap;
 			if (logging)
 			{
-				log_stat& l = log_acc[id];
-				l.gpu.push_back(v.gpu);
-				l.self.push_back(v.self);
-				l.cpu.push_back(v.cpu);
-				l.calls += v.calls;
-				for (u32 k = 0; k < count_fields; ++k)
-					l.counts[k] += a.counts[k];
-				l.piped += a.piped;
+				const auto add = [&](log_stat& l)
+				{
+					l.gpu.push_back(v.gpu);
+					l.self.push_back(v.self);
+					l.cpu.push_back(v.cpu);
+					l.calls += v.calls;
+					for (u32 k = 0; k < count_fields; ++k)
+						l.counts[k] += a.counts[k];
+					l.piped += a.piped;
+				};
+				add(log_acc[id]);
+				if (s.lens)
+					add(log_lens[id]);
 			}
 			a = frame_acc();
 		}
@@ -1048,14 +1056,14 @@ namespace
 
 	u32 window_start();
 
-	void write_log()
+	void write_rows(xr_vector<log_stat>& rows, LPCSTR prefix)
 	{
 		xr_vector<u32> order;
 		xr_vector<float> median(names.size(), 0.f), p95(names.size(), 0.f), self(names.size(), 0.f), cpu(names.size(), 0.f);
 		float unused;
 		for (u32 id = 0; id < names.size(); ++id)
 		{
-			log_stat& l = log_acc[id];
+			log_stat& l = rows[id];
 			if (l.gpu.empty())
 				continue;
 			spread(l.gpu, median[id], p95[id]);
@@ -1065,14 +1073,9 @@ namespace
 		}
 		std::sort(order.begin(), order.end(), [&](u32 a, u32 b) { return median[a] > median[b]; });
 
-		Msg("* [gpu_timeline] %u %s read since the last log, %u dropped unready, %u disjoint, %u %s dropped, "
-			"%u %s off the render thread, peak %u %s per frame, %u timestamp queries in the largest slot, %ux%u",
-			log_frames, noun(log_frames, "frame", "frames"), log_dropped, frames_disjoint, scopes_dropped, noun(scopes_dropped, "scope", "scopes"),
-			scopes_foreign, noun(scopes_foreign, "scope", "scopes"), peak_scopes, noun(peak_scopes, "scope", "scopes"), 2 * peak_scopes + 2,
-			Device.dwWidth, Device.dwHeight);
 		for (u32 id : order)
 		{
-			const log_stat& l = log_acc[id];
+			const log_stat& l = rows[id];
 			const u32 n = l.gpu.size();
 			// Per frame averages, the pipeline ones over the frames that read them
 			string256 counts = "";
@@ -1086,9 +1089,20 @@ namespace
 					l.counts[count_clip_in] / l.piped, l.counts[count_clip_out] / l.piped, l.counts[count_ps] / l.piped, l.counts[count_cs] / l.piped);
 				xr_strcat(counts, pipeline);
 			}
-			Msg("* [gpu_timeline] %s median %.3f p95 %.3f max %.3f self %.3f cpu %.3f ms, %.2f calls per frame, in %u %s%s",
-				names[id].c_str(), median[id], p95[id], l.gpu.back(), self[id], cpu[id], float(l.calls) / float(n), n, noun(n, "frame", "frames"), counts);
+			Msg("* [gpu_timeline] %s%s median %.3f p95 %.3f max %.3f self %.3f cpu %.3f ms, %.2f calls per frame, in %u %s%s",
+				prefix, names[id].c_str(), median[id], p95[id], l.gpu.back(), self[id], cpu[id], float(l.calls) / float(n), n, noun(n, "frame", "frames"), counts);
 		}
+	}
+
+	void write_log()
+	{
+		Msg("* [gpu_timeline] %u %s read since the last log, %u dropped unready, %u disjoint, %u %s dropped, "
+			"%u %s off the render thread, peak %u %s per frame, %u timestamp queries in the largest slot, %ux%u",
+			log_frames, noun(log_frames, "frame", "frames"), log_dropped, frames_disjoint, scopes_dropped, noun(scopes_dropped, "scope", "scopes"),
+			scopes_foreign, noun(scopes_foreign, "scope", "scopes"), peak_scopes, noun(peak_scopes, "scope", "scopes"), 2 * peak_scopes + 2,
+			Device.dwWidth, Device.dwHeight);
+		write_rows(log_acc, "");
+		write_rows(log_lens, "lens: ");
 		vram_read = read_vram();
 		if (vram_read)
 			Msg("* [gpu_timeline] vram local %.0f of %.0f MB budget, non-local %.0f of %.0f MB", vram[0].CurrentUsage / 1048576.0,
@@ -1121,6 +1135,8 @@ namespace
 		}
 
 		for (log_stat& l : log_acc)
+			l = log_stat();
+		for (log_stat& l : log_lens)
 			l = log_stat();
 		log_frames = 0;
 		log_dropped = 0;
@@ -1181,6 +1197,7 @@ namespace
 			}
 		}
 		s.frame = Device.dwFrame;
+		s.lens = false;
 		s.scopes.clear();
 		s.pipes_used = 0;
 		s.started = false;
@@ -2074,6 +2091,7 @@ void frame_end()
 		return;
 	cur->cpu_end = CPU::QPC();
 	HW.pContext->End(cur->bracket[1]);
+	cur->lens = Device.m_ViewIndex == 1;
 	cur->ended = true;
 }
 
