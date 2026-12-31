@@ -9,8 +9,55 @@ SLWrapper g_SLWrapper;
 #define SL_RenderAPI sl::RenderAPI::eD3D11;
 #define SL_Console false;
 
-// PiP scopes: DLSS keeps a separate history per viewport (normal view, scope view)
-static sl::ViewportHandle m_viewports[2] = { sl::ViewportHandle{ 0 }, sl::ViewportHandle{ 1 } };
+// PiP scopes: DLSS keeps a separate history per viewport (normal view, scope view, middle of the scope view)
+static sl::ViewportHandle m_viewports[3] = { sl::ViewportHandle{ 0 }, sl::ViewportHandle{ 1 }, sl::ViewportHandle{ 2 } };
+static sl::DLSSOptions s_dlss_options;
+extern ENGINE_API int ps_pip_crop_dlss;
+
+// Part of the screen along one axis that starts and ends on whole pixels in both resolutions
+static bool lens_box_axis(u32 real, u32 target, float part, u32& in_pos, u32& in_size, u32& out_pos, u32& out_size)
+{
+    if (!real || !target)
+        return false;
+    u32 a = target, b = real;
+    while (b)
+    {
+        const u32 c = a % b;
+        a = b;
+        b = c;
+    }
+    u32 step = target / a;
+    while (step < 8)
+        step *= 2;
+    if (step > target / 6)
+        return false;
+
+    out_size = u32(float(target) * part / step + .5f) * step;
+    out_pos = (target - out_size) / 2 / step * step;
+    in_size = u32(u64(out_size) * real / target);
+    in_pos = u32(u64(out_pos) * real / target);
+    return true;
+}
+
+bool SLWrapper::LensBox(u32 (&in)[4], u32 (&out)[4])
+{
+    return lens_box_axis(Device.Real_Width, Device.Target_Width, .45f, in[0], in[2], out[0], out[2]) &&
+        lens_box_axis(Device.Real_Height, Device.Target_Height, .75f, in[1], in[3], out[1], out[3]);
+}
+
+// Is the lens inside the box, and will it be when this picture is shown?
+bool SLWrapper::LensInBox(const u32 (&out)[4]) const
+{
+    if (!ps_pip_crop_dlss || Device.m_LensRectFrame + 1 != Device.dwFrame)
+        return false;
+
+    // Needs more room to enter than to stay, so it doesn't switch back and forth
+    const float room = m_bLensBox ? .01f : .035f;
+    const float room_x = room + 2.f * Device.m_LensMoveX, room_y = room + 2.f * Device.m_LensMoveY;
+    const float w = float(Device.Target_Width), h = float(Device.Target_Height);
+    return Device.m_LensLeft - room_x >= out[0] / w && Device.m_LensRight + room_x <= (out[0] + out[2]) / w &&
+        Device.m_LensTop - room_y >= out[1] / h && Device.m_LensBottom + room_y <= (out[1] + out[3]) / h;
+}
 
 void SLWrapper::SL_Init()
 {
@@ -174,6 +221,7 @@ sl::Result SLWrapper::Update_DLSSOptions()
     dlssOptions.alphaUpscalingEnabled = sl::Boolean::eFalse; // experimental alpha upscaling, enable to upscale alpha channel of color texture
     
     m_bScopeReady = false;
+    s_dlss_options = dlssOptions;
     slDLSSSetOptions(m_viewports[1], dlssOptions);
     return slDLSSSetOptions(m_viewports[0], dlssOptions);
 }
@@ -189,22 +237,68 @@ void SLWrapper::SL_DLSS_Evaluate()
     // PiP scopes: the first use of an instance creates it, which takes a moment. Do that along with the normal
     // view's instance (when a level loads), not on the first aim. The normal view then overwrites the output.
     const u32 view = Device.m_ViewIndex;
+    CRenderTarget* target = RImplementation.Target;
+    u32 in[4], out[4];
+    const bool box = target->rt_lensAA && LensBox(in, out) && target->rt_lensAA->dwWidth == out[2] && target->rt_lensAA->dwHeight == out[3];
     if (!m_bScopeReady)
     {
         m_bScopeReady = true;
+        if (box)
+        {
+            sl::DLSSOptions options = s_dlss_options;
+            options.outputWidth = out[2];
+            options.outputHeight = out[3];
+            slDLSSSetOptions(m_viewports[2], options);
+        }
         if (view == 0 && ps_r4_pip_scope_effects)
+        {
             EvaluateView(1, true);
+            if (box)
+                EvaluateView(2, true);
+        }
     }
-    EvaluateView(view, view == 1 && Device.m_ViewReset);
+
+    if (view == 1)
+    {
+        // The box doesn't move with the lens, so its history stays valid. Switching starts the other history over.
+        const bool was_box = m_bLensBox;
+        m_bLensBox = box && LensInBox(out);
+        const bool reset = Device.m_ViewReset || was_box != m_bLensBox;
+        if (m_bLensBox)
+        {
+            if (EvaluateView(2, reset))
+            {
+                HW.pContext->CopySubresourceRegion(target->rt_sceneAA->pSurface, 0, out[0], out[1], 0, target->rt_lensAA->pSurface, 0, nullptr);
+                return;
+            }
+            m_bLensBox = false;
+            EvaluateView(1, true);
+            return;
+        }
+        EvaluateView(1, reset);
+        return;
+    }
+    EvaluateView(view, false);
 }
 
-void SLWrapper::EvaluateView(u32 view, bool reset)
+bool SLWrapper::EvaluateView(u32 view, bool reset)
 {
+    // Render and output area: the whole screen, or the box around the middle
+    u32 in[4] = { 0, 0, Device.Real_Width, Device.Real_Height };
+    u32 out[4] = { 0, 0, Device.Target_Width, Device.Target_Height };
+    if (view == 2)
+    {
+        if (!LensBox(in, out))
+            return false;
+        out[0] = out[1] = 0; // has a texture of its own
+    }
+
     const sl::ViewportHandle& m_viewport = m_viewports[view];
 
     sl::Constants consts = {};
 
-    consts.mvecScale = { -1, -1 }; // Values in eMotionVectors are in pixel space
+    // Motion vectors are in parts of the screen, Streamline multiplies them with the size of the render area
+    consts.mvecScale = { -float(Device.Real_Width) / in[2], -float(Device.Real_Height) / in[3] };
     consts.jitterOffset = { Device.HaltonJittering[Device.m_JitterIndex % 72].x, -Device.HaltonJittering[Device.m_JitterIndex % 72].y };
 
     consts.cameraNear = VIEWPORT_NEAR;
@@ -222,7 +316,7 @@ void SLWrapper::EvaluateView(u32 view, bool reset)
     //consts.cameraFwd = { Device.vCameraDirection.x, Device.vCameraDirection.y, Device.vCameraDirection.z };
     consts.cameraMotionIncluded = sl::Boolean::eTrue;
     
-    consts.cameraAspectRatio = float(Device.Real_Width) / float(Device.Real_Height);
+    consts.cameraAspectRatio = float(in[2]) / float(in[3]);
     consts.motionVectorsInvalidValue = FLT_MIN;
     consts.depthInverted = sl::Boolean::eFalse;
     consts.motionVectors3D = sl::Boolean::eFalse;
@@ -240,14 +334,15 @@ void SLWrapper::EvaluateView(u32 view, bool reset)
     CRenderTarget* pTarget = RImplementation.Target;
 
     sl::Resource colorIn = { sl::ResourceType::eTex2d, pTarget->rt_Generic_0->pSurface, 0 };
-    sl::Resource colorOut = { sl::ResourceType::eTex2d, pTarget->rt_sceneAA->pSurface, 0 };
+    sl::Resource colorOut = { sl::ResourceType::eTex2d, view == 2 ? pTarget->rt_lensAA->pSurface : pTarget->rt_sceneAA->pSurface, 0 };
     sl::Resource depth = { sl::ResourceType::eTex2d, pTarget->rt_tempzb->pSurface, 0 };
     sl::Resource mvec = { sl::ResourceType::eTex2d, pTarget->rt_ssfx_motion_vectors->pSurface, 0 };
     //sl::Resource mask = { sl::ResourceType::eTex2d, pTarget->rt_upscaled_test->pSurface, 0 };
     
 
-    sl::Extent renderExtent{ 0, 0, Device.Real_Width, Device.Real_Height };
-    sl::Extent fullExtent{ 0, 0, Device.Target_Width, Device.Target_Height };
+    // sl::Extent is top, left, width, height
+    sl::Extent renderExtent{ in[1], in[0], in[2], in[3] };
+    sl::Extent fullExtent{ out[1], out[0], out[2], out[3] };
 
     sl::ResourceTag colorInTag = { &colorIn, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eOnlyValidNow, &renderExtent };
     sl::ResourceTag colorOutTag = { &colorOut, sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eValidUntilPresent, &fullExtent };
@@ -267,8 +362,9 @@ void SLWrapper::EvaluateView(u32 view, bool reset)
     if (SL_FAILED(result, slEvaluateFeature(sl::kFeatureDLSS, *Device.PCL_currentFrame, dlssinputs, _countof(dlssinputs), HW.pContext)))
     {
         Msg("! NV Streamline : Failed the DLSS evaluation [ %s ]", sl::getResultAsStr(result));
-        return;
+        return false;
     }
+    return true;
 }
 
 void SLWrapper::SL_Shutdown()

@@ -183,6 +183,7 @@ public:
 
 	// Screen Space Shaders Stuff
 	ref_rt rt_sceneAA;
+	ref_rt rt_lensAA; // PiP scopes: DLSS output for the middle of the scope view
 	ref_rt rt_sceneFinal;
     ref_rt rt_upscaled_pos;
     ref_rt rt_upscaled_heat;

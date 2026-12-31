@@ -336,6 +336,7 @@ void mt_FreezeThread(void *ptr) {
 ENGINE_API int ps_pip_fast_lens = 1;   // lens frames reuse the normal frame's game update
 ENGINE_API int ps_pip_fast_reflex = 1; // lens frames are never shown, so Reflex isn't told about them
 ENGINE_API int ps_pip_crop_lens = 1;   // lens frames only draw the part of the screen the lens covers
+ENGINE_API int ps_pip_crop_dlss = 1;   // while the lens is near the middle of the screen, DLSS only works on that part
 extern bool IsMainMenuActive();
 
 // Only the camera's field of view differs between a normal frame and the lens frame after it
@@ -348,13 +349,17 @@ bool CRenderDevice::CanShareLensFrame()
 }
 
 // Called by the normal frame that drew the lens. The next lens frame is shown one normal frame later.
-void CRenderDevice::SetLensRect(float left, float right)
+void CRenderDevice::SetLensRect(float left, float top, float right, float bottom)
 {
 	const bool known = m_LensRectFrame != u32(-1) && dwFrame - m_LensRectFrame <= 4;
 	const float move_left = known ? left - m_LensLeft : 0.f;
 	const float move_right = known ? right - m_LensRight : 0.f;
+	m_LensMoveX = _max(_abs(move_left), _abs(move_right));
+	m_LensMoveY = known ? _max(_abs(top - m_LensTop), _abs(bottom - m_LensBottom)) : 0.f;
 	m_LensLeft = left;
 	m_LensRight = right;
+	m_LensTop = top;
+	m_LensBottom = bottom;
 	m_LensRectFrame = dwFrame;
 
 	// Room for the lens to move as much again, twice over

@@ -21,6 +21,10 @@ class SLWrapper
         
         sl::Result Update_DLSSOptions();
 
+        // PiP scopes: the fixed part of the screen, around the middle, that DLSS handles while the lens is inside it.
+        // left, top, width, height in the render and output resolution. False if the resolutions don't line up.
+        static bool LensBox(u32 (&in)[4], u32 (&out)[4]);
+
     private:
 
         
@@ -61,8 +65,10 @@ class SLWrapper
         //NVSDK_NGX_Parameter* m_ngxParameters = nullptr;
         //NVSDK_NGX_Handle* m_dlssFeature = nullptr;
     
-        void EvaluateView(u32 view, bool reset);
+        bool EvaluateView(u32 view, bool reset);
+        bool LensInBox(const u32 (&out)[4]) const;
         bool m_bScopeReady = false;
+        bool m_bLensBox = false; // the last scope view used the box
 
         bool m_SLInit = false;
         bool m_bDlssInit = false;

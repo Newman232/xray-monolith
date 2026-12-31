@@ -614,6 +614,11 @@ CRenderTarget::CRenderTarget()
             rt_sceneFinal.create(r2_RT_sceneFinal, w_target, h_target, RImplementation.o.dx11_hdr10 ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8, 1);
             rt_sceneAA.create(r2_RT_sceneAA, w_target, h_target, RImplementation.o.dx11_hdr10 ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8, 1, true); // UAV ( Upscalers Output )
 
+            // PiP scopes
+            u32 box_in[4], box_out[4];
+            if (SLWrapper::LensBox(box_in, box_out))
+                rt_lensAA.create("$user$lensAA", box_out[2], box_out[3], RImplementation.o.dx11_hdr10 ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8, 1, true);
+
             rt_upscaled_pos.create(r2_RT_upscaled_pos, w_target, h_target, D3DFMT_A16B16G16R16F);
             rt_upscaled_heat.create(r2_RT_upscaled_heat, w_target, h_target, D3DFMT_A8R8G8B8);
             rt_upscaled_pos_pv.create(r2_RT_upscaled_pos_pv, w_target, h_target, D3DFMT_A16B16G16R16F); // Pos.xy, Depth, Heat

@@ -166,6 +166,10 @@ public:
 	float m_LensCropRight = 1.f;
 	float m_LensLeft = 0.f;       // the lens itself, in the normal frame m_LensRectFrame
 	float m_LensRight = 1.f;
+	float m_LensTop = 0.f;
+	float m_LensBottom = 1.f;
+	float m_LensMoveX = 0.f;      // how far its edges moved since the normal frame before
+	float m_LensMoveY = 0.f;
 	u32 m_LensRectFrame = u32(-1);
 
 	// Narrows a view-projection matrix to the cropped part, for culling
@@ -421,7 +425,7 @@ public:
 	void End();
 	void FrameMove();
 	bool CanShareLensFrame(); // PiP scopes
-	void SetLensRect(float left, float right);
+	void SetLensRect(float left, float top, float right, float bottom);
 	void LensCameraBegin();
 	void LensCameraEnd();
 

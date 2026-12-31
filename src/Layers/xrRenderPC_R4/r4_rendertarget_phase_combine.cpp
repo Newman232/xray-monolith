@@ -12,7 +12,7 @@ void bus_readback_capture(u32 source, ID3D11Resource* res);
 // PiP scopes: tells the next lens frame which part of the screen the lens covers
 static void find_lens_rect()
 {
-	float left = flt_max, right = -flt_max;
+	float left = flt_max, right = -flt_max, top = flt_max, bottom = -flt_max;
 	auto add_box = [&](const Fbox& box, const Fmatrix& world)
 	{
 		Fmatrix M;
@@ -22,9 +22,12 @@ static void find_lens_rect()
 			Fvector p;
 			box.getpoint(i, p);
 			const float x = p.x * M._11 + p.y * M._21 + p.z * M._31 + M._41;
+			const float y = p.x * M._12 + p.y * M._22 + p.z * M._32 + M._42;
 			const float w = p.x * M._14 + p.y * M._24 + p.z * M._34 + M._44;
 			if (w <= EPS_S)
 				return false;
+			top = _min(top, y / w * -.5f + .5f);
+			bottom = _max(bottom, y / w * -.5f + .5f);
 			left = _min(left, x / w * .5f + .5f);
 			right = _max(right, x / w * .5f + .5f);
 		}
@@ -67,7 +70,7 @@ static void find_lens_rect()
 	}
 
 	if (left < right && right > 0.f && left < 1.f)
-		Device.SetLensRect(left, right);
+		Device.SetLensRect(left, top, right, bottom);
 }
 
 // PiP scopes: the upscaler measures the brightness of the whole picture, so repeat the drawn strip over the rest
