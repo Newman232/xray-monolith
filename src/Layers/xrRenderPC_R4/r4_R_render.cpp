@@ -125,6 +125,8 @@ void CRender::Render()
     Device.dwWidth = Device.Real_Width;
     Device.dwHeight = Device.Real_Height;
 
+	Target->select_view_history();
+
 	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
 		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
 
@@ -286,9 +288,17 @@ void CRender::Render()
 	{
 		// Save previus and current matrices
 		{
-			static Fmatrix mm_saved_viewproj, mm_prev_to_cur;
+			// PiP scopes: one set per view
+			static Fmatrix saved_viewproj[2], saved_prev_to_cur[2];
+			Fmatrix& mm_saved_viewproj = saved_viewproj[Device.m_ViewIndex];
+			Fmatrix& mm_prev_to_cur = saved_prev_to_cur[Device.m_ViewIndex];
 
-			if (!Device.m_SecondViewport.IsSVPFrame())
+			if (Device.m_ViewReset)
+			{
+				mm_saved_viewproj.set(Device.mFullTransform);
+				mm_prev_to_cur.set(Device.mView);
+			}
+
 			{
 				Target->Matrix_previous.mul(mm_saved_viewproj, Device.mInvView);
 				Target->Matrix_current.set(Device.mProject);
@@ -303,9 +313,10 @@ void CRender::Render()
 			}
 		}
 
-		if (RImplementation.o.ssfx_sss && !Device.m_SecondViewport.IsSVPFrame())
+		if (RImplementation.o.ssfx_sss && (!Device.m_SecondViewport.IsSVPFrame() || ps_r4_pip_scope_effects))
 		{
-			static bool sss_rendered, sss_extended_rendered;
+			static bool sss_rendered_view[2], sss_extended_rendered;
+			bool& sss_rendered = sss_rendered_view[Device.m_ViewIndex];
 
 			// SSS Shadows
 			if (ps_ssfx_sss_quality.z > 0)
@@ -557,6 +568,10 @@ void CRender::RenderToTarget(RRT target)
 {
 	PIX_EVENT(render_to_target);
 	ref_rt* RT = nullptr;
+
+	// PiP scopes: phase_combine already saved the scope view, before the color effects
+	if (target == rtSVP && o.ssfx_core)
+		return;
 
 	switch (target)
 	{

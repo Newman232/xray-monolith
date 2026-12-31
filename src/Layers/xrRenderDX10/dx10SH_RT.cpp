@@ -219,6 +219,17 @@ void CRT::destroy()
 #endif
 }
 
+#ifdef USE_DX11
+void CRT::swap_surface(CRT& other)
+{
+	std::swap(pSurface, other.pSurface);
+	std::swap(pRT, other.pRT);
+	std::swap(pZRT, other.pZRT);
+	std::swap(pUAView, other.pUAView);
+	pTexture->swap_surface(*other.pTexture);
+}
+#endif
+
 void CRT::reset_begin()
 {
 	destroy();

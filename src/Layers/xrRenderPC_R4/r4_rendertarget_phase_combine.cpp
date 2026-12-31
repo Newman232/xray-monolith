@@ -42,11 +42,67 @@ void CRenderTarget::DoAsyncScreenshot()
 
 float hclip(float v, float dim) { return 2.f * v / dim - 1.f; }
 
+void CRenderTarget::create_view_history(u32 SampleCount)
+{
+	view_history_index = 0;
+	view_history_rt.clear();
+
+	ref_rt* const targets[] = {
+		&rt_ssfx_ao, &rt_ssfx_il, &rt_ssfx_ssr, &rt_ssfx_water,
+		&rt_ssfx_sss, &rt_ssfx_sss_ext, &rt_ssfx_sss_ext2,
+		&rt_ssfx_prevPos, &rt_ssfx_taa_data, &rt_ssfx_taa_pv_frame,
+		&rt_upscaled_pos_pv, &rt_upscaled_data_pv
+	};
+
+	for (ref_rt* target : targets)
+	{
+		if (!*target || !(*target)->pSurface)
+			continue;
+
+		D3D_TEXTURE2D_DESC desc;
+		(*target)->pSurface->GetDesc(&desc);
+
+		string128 name;
+		xr_sprintf(name, "%s_other_view", (*target)->cName.c_str());
+
+		SViewHistoryRT item;
+		item.main = target;
+		item.other.create(name, (*target)->dwWidth, (*target)->dwHeight, (*target)->fmt, desc.SampleDesc.Count);
+		// Contact shadows: white means lit
+		item.clear = (target == &rt_ssfx_sss || target == &rt_ssfx_sss_ext || target == &rt_ssfx_sss_ext2) ? 1.0f : 0.0f;
+		view_history_rt.push_back(item);
+	}
+}
+
+void CRenderTarget::select_view_history()
+{
+	if (view_history_index != Device.m_ViewIndex)
+	{
+		view_history_index = Device.m_ViewIndex;
+		for (SViewHistoryRT& item : view_history_rt)
+			(*item.main)->swap_surface(*item.other);
+	}
+
+	// Nothing usable from this view's last use: start empty instead of ghosting
+	if (Device.m_ViewReset)
+	{
+		for (SViewHistoryRT& item : view_history_rt)
+		{
+			const float color[4] = {item.clear, item.clear, item.clear, item.clear};
+			HW.pContext->ClearRenderTargetView((*item.main)->pRT, color);
+		}
+	}
+}
+
 void CRenderTarget::phase_combine()
 {
 	PIX_EVENT_C(phase_combine, dx10_marker_combine);
 	
-	bool ssfx_PrevPos_Requiered = false;
+	// PiP scopes
+	const bool scope_view = Device.m_SecondViewport.IsScopeCamera();
+	const bool scope_no_effects = Device.m_SecondViewport.IsSVPFrame() && !ps_r4_pip_scope_effects;
+
+	bool ssfx_PrevPos_Requiered = scope_view;
 
 	//	TODO: DX10: Remove half poxel offset
 	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
@@ -99,11 +155,19 @@ void CRenderTarget::phase_combine()
 	// Save previus and current matrices
 	Fvector2 m_blur_scale;
 	{
-		static Fmatrix m_saved_viewproj;
+		// PiP scopes: one set per view
+		static Fmatrix saved_viewproj[2];
+		static Fvector3 saved_positions[2];
+		Fmatrix& m_saved_viewproj = saved_viewproj[Device.m_ViewIndex];
+		Fvector3& saved_position = saved_positions[Device.m_ViewIndex];
 
-		if (!Device.m_SecondViewport.IsSVPFrame())
+		if (Device.m_ViewReset)
 		{
-			static Fvector3 saved_position;
+			m_saved_viewproj.set(Device.mFullTransform);
+			saved_position.set(Device.vCameraPosition);
+		}
+
+		{
 			Position_previous.set(saved_position);
 			saved_position.set(Device.vCameraPosition);
 
@@ -116,8 +180,6 @@ void CRenderTarget::phase_combine()
 	}
 
 	{
-		// Disable when rendering SecondViewport
-		if (!Device.m_SecondViewport.IsSVPFrame())
 		{
 			// Clear RT
 			{
@@ -127,13 +189,13 @@ void CRenderTarget::phase_combine()
 				HW.pContext->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
 			}
 
-			if (RImplementation.o.ssfx_ao && ps_ssfx_ao.y > 0)
+			if (RImplementation.o.ssfx_ao && ps_ssfx_ao.y > 0 && !scope_no_effects)
 			{
 				ssfx_PrevPos_Requiered = true;
 				phase_ssfx_ao(); // [SSFX] - New AO Phase
 			}
 
-			if (RImplementation.o.ssfx_il && ps_ssfx_il.y > 0)
+			if (RImplementation.o.ssfx_il && ps_ssfx_il.y > 0 && !scope_no_effects)
 			{
 				PIX_EVENT(phase_ssfx_il);
 				ssfx_PrevPos_Requiered = true;
@@ -355,7 +417,7 @@ void CRenderTarget::phase_combine()
 			HW.pContext->CopyResource(rt_Generic_temp->pTexture->surface_get(), rt_Generic_0_r->pTexture->surface_get());
 	}
 
-	if (RImplementation.o.ssfx_ssr && !Device.m_SecondViewport.IsSVPFrame())
+	if (RImplementation.o.ssfx_ssr && !scope_no_effects)
 	{
 		PIX_EVENT(phase_ssfx_ssr);
 		ssfx_PrevPos_Requiered = true;
@@ -363,7 +425,7 @@ void CRenderTarget::phase_combine()
 	}
 
 	// [SSFX] - Water SSR rendering
-	if (RImplementation.o.ssfx_water && !Device.m_SecondViewport.IsSVPFrame())
+	if (RImplementation.o.ssfx_water && !scope_no_effects)
 	{
 		PIX_EVENT(phase_ssfx_water);
 		FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
@@ -391,7 +453,9 @@ void CRenderTarget::phase_combine()
 		// Save Frame
 		HW.pContext->CopyResource(rt_ssfx_water->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
 
-        phase_ssfx_rain_ripples();
+        // PiP scopes: ripples and waves are one simulation for both views
+        if (!scope_view)
+            phase_ssfx_rain_ripples();
 
         if (!RImplementation.o.ssfx_ice) // Disable waves phase
         {
@@ -404,6 +468,7 @@ void CRenderTarget::phase_combine()
                 }
 
                 // Water waves
+                if (!scope_view)
                 {
                     PIX_EVENT(phase_ssfx_water_waves);
                     phase_ssfx_water_waves();
@@ -763,6 +828,22 @@ void CRenderTarget::phase_combine()
             RImplementation.GMBase.r_dsgraph_render_afterupscaling();
         }
 
+        // PiP scopes: the scope view ends here. The lens shows this image, then the bloom, color and other
+        // effects of the normal view treat it like the rest of the scene.
+        if (Device.m_SecondViewport.IsSVPFrame() && !_menu_pp)
+        {
+            PIX_EVENT(SAVE_SCOPE_VIEW);
+            HW.pContext->CopyResource(rt_secondVP->pSurface, rt_sceneAA->pSurface);
+
+            t_LUM_src->surface_set(NULL);
+            t_LUM_dest->surface_set(NULL);
+
+            u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT, NULL, NULL, HW.pBaseZB);
+            RCache.set_CullMode(CULL_NONE);
+            RCache.set_Stencil(FALSE);
+            return;
+        }
+
         if (!Device.m_SecondViewport.IsSVPFrame())
         {
             Device.dwWidth = Device.Real_Width;
@@ -982,7 +1063,8 @@ void CRenderTarget::phase_combine()
 
 	//*** exposure-pipeline-clear
 	{
-		std::swap(rt_LUM_pool[0], rt_LUM_pool[1]);
+		if (!scope_view)
+			std::swap(rt_LUM_pool[0], rt_LUM_pool[1]);
 		t_LUM_src->surface_set(NULL);
 		t_LUM_dest->surface_set(NULL);
 	}

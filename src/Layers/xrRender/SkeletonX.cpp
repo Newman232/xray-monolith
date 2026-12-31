@@ -70,15 +70,21 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 			Parent->CurrentFrame = Device.dwFrame;
 
 			// Save prev m_W and save current m_W for the next frame
-			Parent->Matrix_Prev.set(Parent->Matrix_Temp);
-			Parent->Matrix_Temp.set(RCache.xforms.m_w);
+			// PiP scopes: per view, and an object new to the scope view hasn't moved yet
+			const u32 view = Device.m_ViewIndex;
+			const bool fresh = view == 1 && (Parent->ScopeFrame == u32(-1) || Device.dwFrame - Parent->ScopeFrame > 4);
+			if (view == 1)
+				Parent->ScopeFrame = Device.dwFrame;
+
+			Parent->Matrix_Prev.set(fresh ? RCache.xforms.m_w : Parent->Matrix_Temp[view]);
+			Parent->Matrix_Temp[view].set(RCache.xforms.m_w);
 
 			// Save bone matrix to use in the next frame
 			for (u16 b = 0; b < Parent->LL_BoneCount(); b++)
 			{
 				CBoneInstance& Bone = Parent->LL_GetBoneInstance(b);
-				Bone.mRenderTransform_prev.set(Bone.mRenderTransform_temp);
-				Bone.mRenderTransform_temp.set(Bone.mRenderTransform);
+				Bone.mRenderTransform_prev.set(fresh ? Bone.mRenderTransform : Bone.mRenderTransform_temp[view]);
+				Bone.mRenderTransform_temp[view].set(Bone.mRenderTransform);
 			}
 		}
 

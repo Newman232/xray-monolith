@@ -17,6 +17,7 @@ extern ECORE_API Fvector4 ps_ssfx_dlss;
 extern ECORE_API Fvector4 ps_ssfx_fsr;
 extern ECORE_API float ps_ssfx_fog_scattering;
 extern ECORE_API Fvector4 ps_ssfx_motionblur;
+extern ECORE_API int ps_r4_pip_scope_effects;
 extern ECORE_API Fvector4 ps_ssfx_taa;
 
 extern ECORE_API Fvector4 ps_ssfx_rain_drops_setup;

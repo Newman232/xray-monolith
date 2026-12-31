@@ -116,6 +116,10 @@ void CRenderTarget::phase_ssfx_taa()
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 
+	// PiP scopes: a view without a previous frame starts from the current one
+	if (Device.m_ViewReset)
+		HW.pContext->CopyResource(rt_ssfx_taa_pv_frame->pSurface, rt_Generic_0->pSurface);
+
 	// Temp motion vectors
 	u_setrt(rt_ssfx_accum, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);

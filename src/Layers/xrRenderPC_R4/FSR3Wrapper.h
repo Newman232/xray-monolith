@@ -61,6 +61,13 @@ private:
 
     private:
 
+        // PiP scopes: a second context keeps the scope view's history apart
+        bool CreateScopeContext();
+        FfxFsr3Context m_scopeContext = {};
+        void* m_scopeScratchBuffer = nullptr;
+        bool m_bScopeInit = false;
+        bool m_bScopeFailed = false;
+
         FfxFsr3Context m_context = {};
         FfxFsr3ContextDescription m_contextDesc = {};
         void* m_scratchBuffer = nullptr;

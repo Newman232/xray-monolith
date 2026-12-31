@@ -10,6 +10,7 @@ public:
 	~CRT();
 #ifdef USE_DX11
 	void	create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1, bool useUAV = false, bool mips = false );
+	void	swap_surface(CRT& other); // both must have the same size, format and sample count
 #elif defined(USE_DX10)
 	void create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1, bool mips = false);
 #else

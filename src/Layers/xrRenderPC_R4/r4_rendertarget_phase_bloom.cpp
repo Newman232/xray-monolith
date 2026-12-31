@@ -146,7 +146,8 @@ void CRenderTarget::phase_bloom()
 	// Capture luminance values
 	{
 		PIX_EVENT(phase_luminance);
-		phase_luminance();
+		if (!Device.m_SecondViewport.IsScopeCamera()) // PiP scopes: the normal view sets the exposure for both
+			phase_luminance();
 	}
 
 	if (RImplementation.o.ssfx_bloom)

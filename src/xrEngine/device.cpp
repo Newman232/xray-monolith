@@ -477,17 +477,32 @@ void CRenderDevice::on_idle()
 	mFullTransform3DIcons.mul(mProject3DIcons, mView);
 	m_pRender->SetCacheXform(mView, mProject);
 
-	mViewHud_prev = mViewHud;
-	mProjectHud_prev = mProjectHud;
-	mFullTransformHud_prev = mFullTransformHud;
-	mViewCam_prev = mViewCam;
-	mProjectCam_prev = mProjectCam;
-	mFullTransformCam_prev = mFullTransformCam;
+	// PiP scopes: "previous" means the last frame drawn by the same camera
+	const u32 view_index = m_SecondViewport.IsScopeCamera() ? 1 : 0;
+	SViewHistory& view_history = m_ViewHistory[view_index];
+	m_ViewAfterScope = m_ViewIndex == 1;
+	m_ViewIndex = view_index;
+	m_ViewReset = view_history.frame == u32(-1) || (view_index == 1 && dwFrame - view_history.frame > 4);
+
+	if (m_ViewHistory[0].frame != u32(-1))
+	{
+		// The HUD is only drawn by the normal view
+		const SViewHistory& hud_history = m_ViewHistory[0];
+		mViewHud_prev = hud_history.mViewHud;
+		mProjectHud_prev = hud_history.mProjectHud;
+		mFullTransformHud_prev = hud_history.mFullTransformHud;
+		mViewCam_prev = hud_history.mViewCam;
+		mProjectCam_prev = hud_history.mProjectCam;
+		mFullTransformCam_prev = hud_history.mFullTransformCam;
+	}
 
 	// Previous frame data -- 
-	mView_prev = mView_saved;
-	mProject_prev = mProject_saved;
-	mFullTransform_prev = mFullTransform_saved; // Unused?
+	mView_prev = m_ViewReset ? mView : view_history.mView;
+	mProject_prev = m_ViewReset ? mProject : view_history.mProject;
+	mFullTransform_prev = m_ViewReset ? mFullTransform : view_history.mFullTransform; // Unused?
+
+	m_JitterIndex_prev = view_history.jitter;
+	m_JitterIndex = view_history.jitter + 1;
 
 	m_pRender->SetCacheXform_prev(mView_prev, mProject_prev);
 
@@ -514,8 +529,8 @@ void CRenderDevice::on_idle()
 	}
 
 	// Save wind animation position
-	wind_anim_prev = wind_anim_saved;
 	wind_anim_saved = g_pGamePersistent->Environment().wind_anim;
+	wind_anim_prev = m_ViewReset ? wind_anim_saved : view_history.wind_anim;
 
 	//RCache.set_xform_view ( mView );
 	//RCache.set_xform_project ( mProject );
@@ -525,6 +540,19 @@ void CRenderDevice::on_idle()
 	mFullTransform_saved = mFullTransform;
 	mView_saved = mView;
 	mProject_saved = mProject;
+
+	view_history.mView = mView;
+	view_history.mProject = mProject;
+	view_history.mFullTransform = mFullTransform;
+	view_history.mViewHud = mViewHud;
+	view_history.mProjectHud = mProjectHud;
+	view_history.mFullTransformHud = mFullTransformHud;
+	view_history.mViewCam = mViewCam;
+	view_history.mProjectCam = mProjectCam;
+	view_history.mFullTransformCam = mFullTransformCam;
+	view_history.wind_anim = wind_anim_saved;
+	view_history.jitter = m_JitterIndex;
+	view_history.frame = dwFrame;
 
 	STOP_PROFILE;
 

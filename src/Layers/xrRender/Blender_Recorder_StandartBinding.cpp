@@ -1125,7 +1125,20 @@ static class ssfx_issvp : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
+#if defined(USE_DX11)
+		// PiP scopes:
+		// x = scope view without its own screen-space effects, shaders switch those off (the stock meaning)
+		// y = scope view
+		// z = each view has its own frame history (2 = and the scope view is smoothed by TAA or an upscaler)
+		// w = the previous frame was the scope view
+		const bool svp = Device.m_SecondViewport.IsSVPFrame();
+		const bool temporal_aa = RImplementation.o.ssfx_core &&
+			(ps_ssfx_upscaler > 0 || (RImplementation.o.ssfx_taa && ps_ssfx_taa.x > 0));
+		RCache.set_c(C, (svp && !ps_r4_pip_scope_effects) ? 1.f : 0.f, svp ? 1.f : 0.f, temporal_aa ? 2.f : 1.f,
+			Device.m_ViewAfterScope ? 1.f : 0.f);
+#else
 		RCache.set_c(C, Device.m_SecondViewport.IsSVPFrame(), 0, 0, 0);
+#endif
 	}
 }    ssfx_issvp;
 
@@ -1184,11 +1197,11 @@ static class ssfx_jitter : public R_constant_setup
 #if defined(USE_DX11)
 		if (ps_ssfx_upscaler > 0)
 		{
-			Jitter.x = (Device.HaltonJittering[Device.dwFrame % 72].x * 2) / Device.Real_Width;
-			Jitter.y = (Device.HaltonJittering[Device.dwFrame % 72].y * 2) / Device.Real_Height;
+			Jitter.x = (Device.HaltonJittering[Device.m_JitterIndex % 72].x * 2) / Device.Real_Width;
+			Jitter.y = (Device.HaltonJittering[Device.m_JitterIndex % 72].y * 2) / Device.Real_Height;
 
-            Jitter_Prev.x = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].x * 2) / Device.Real_Width;
-            Jitter_Prev.y = (Device.HaltonJittering[(Device.dwFrame - 1) % 72].y * 2) / Device.Real_Height;
+            Jitter_Prev.x = (Device.HaltonJittering[Device.m_JitterIndex_prev % 72].x * 2) / Device.Real_Width;
+            Jitter_Prev.y = (Device.HaltonJittering[Device.m_JitterIndex_prev % 72].y * 2) / Device.Real_Height;
 		}
 		else
 		{
@@ -1202,11 +1215,11 @@ static class ssfx_jitter : public R_constant_setup
 					{  0.0f,  1.0f }
 				};
 
-				Jitter.x = (TAA_Offset[ Device.dwFrame % 4 ].x / Device.dwWidth) * ps_ssfx_taa.y;
-				Jitter.y = (TAA_Offset[ Device.dwFrame % 4 ].y / Device.dwHeight) * ps_ssfx_taa.y;
+				Jitter.x = (TAA_Offset[ Device.m_JitterIndex % 4 ].x / Device.dwWidth) * ps_ssfx_taa.y;
+				Jitter.y = (TAA_Offset[ Device.m_JitterIndex % 4 ].y / Device.dwHeight) * ps_ssfx_taa.y;
 
-                Jitter_Prev.x = (TAA_Offset[(Device.dwFrame - 1) % 4].x / Device.dwWidth) * ps_ssfx_taa.y;
-                Jitter_Prev.y = (TAA_Offset[(Device.dwFrame - 1) % 4].y / Device.dwHeight) * ps_ssfx_taa.y;
+                Jitter_Prev.x = (TAA_Offset[Device.m_JitterIndex_prev % 4].x / Device.dwWidth) * ps_ssfx_taa.y;
+                Jitter_Prev.y = (TAA_Offset[Device.m_JitterIndex_prev % 4].y / Device.dwHeight) * ps_ssfx_taa.y;
             }
 		}
 

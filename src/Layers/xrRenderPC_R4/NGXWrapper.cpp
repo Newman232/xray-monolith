@@ -9,7 +9,8 @@ SLWrapper g_SLWrapper;
 #define SL_RenderAPI sl::RenderAPI::eD3D11;
 #define SL_Console false;
 
-static sl::ViewportHandle m_viewport{ 0 };
+// PiP scopes: DLSS keeps a separate history per viewport (normal view, scope view)
+static sl::ViewportHandle m_viewports[2] = { sl::ViewportHandle{ 0 }, sl::ViewportHandle{ 1 } };
 
 void SLWrapper::SL_Init()
 {
@@ -172,7 +173,9 @@ sl::Result SLWrapper::Update_DLSSOptions()
     dlssOptions.useAutoExposure = sl::Boolean::eTrue;
     dlssOptions.alphaUpscalingEnabled = sl::Boolean::eFalse; // experimental alpha upscaling, enable to upscale alpha channel of color texture
     
-    return slDLSSSetOptions(m_viewport, dlssOptions);
+    m_bScopeReady = false;
+    slDLSSSetOptions(m_viewports[1], dlssOptions);
+    return slDLSSSetOptions(m_viewports[0], dlssOptions);
 }
 
 void SLWrapper::SL_DLSS_Evaluate()
@@ -183,10 +186,26 @@ void SLWrapper::SL_DLSS_Evaluate()
         return;
     }
 
+    // PiP scopes: the first use of an instance creates it, which takes a moment. Do that along with the normal
+    // view's instance (when a level loads), not on the first aim. The normal view then overwrites the output.
+    const u32 view = Device.m_ViewIndex;
+    if (!m_bScopeReady)
+    {
+        m_bScopeReady = true;
+        if (view == 0 && ps_r4_pip_scope_effects)
+            EvaluateView(1, true);
+    }
+    EvaluateView(view, view == 1 && Device.m_ViewReset);
+}
+
+void SLWrapper::EvaluateView(u32 view, bool reset)
+{
+    const sl::ViewportHandle& m_viewport = m_viewports[view];
+
     sl::Constants consts = {};
 
     consts.mvecScale = { -1, -1 }; // Values in eMotionVectors are in pixel space
-    consts.jitterOffset = { Device.HaltonJittering[Device.dwFrame % 72].x, -Device.HaltonJittering[Device.dwFrame % 72].y };
+    consts.jitterOffset = { Device.HaltonJittering[Device.m_JitterIndex % 72].x, -Device.HaltonJittering[Device.m_JitterIndex % 72].y };
 
     consts.cameraNear = VIEWPORT_NEAR;
     consts.cameraFar = g_pGamePersistent->Environment().CurrentEnv->far_plane;
@@ -207,7 +226,7 @@ void SLWrapper::SL_DLSS_Evaluate()
     consts.motionVectorsInvalidValue = FLT_MIN;
     consts.depthInverted = sl::Boolean::eFalse;
     consts.motionVectors3D = sl::Boolean::eFalse;
-    consts.reset = sl::Boolean::eFalse;
+    consts.reset = reset ? sl::Boolean::eTrue : sl::Boolean::eFalse;
     //consts.motionVectorsJittered = sl::Boolean::eTrue;
     //consts.motionVectorsDilated = sl::Boolean::eTrue;
     

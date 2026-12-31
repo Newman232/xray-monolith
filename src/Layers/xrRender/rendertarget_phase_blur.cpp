@@ -727,7 +727,9 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
         extern int ps_r2_shadow_omnipart_vischeck;
 
-		if (Device.dwFrame > sss_currentframe)
+		const bool scope_view = Device.m_SecondViewport.IsScopeCamera();
+
+		if (!scope_view && Device.dwFrame > sss_currentframe)
 		{            
 			sss_currentframe = Device.dwFrame + 2;
 
@@ -920,6 +922,9 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                     // Single light ( With omnipart_vischeck off, omni work like single )
                     NoVis = !LightSlot[slot]->flags.bActive || !LightSlot[slot]->vis.visible;
                 }
+
+				if (scope_view)
+					NoVis = Remove = false;
 
 				// Remove Light ( NoVis == Flag & vis | Remove == Out of range or LightsSort package )
                 if (NoVis || Remove)

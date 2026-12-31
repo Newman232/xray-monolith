@@ -147,7 +147,8 @@ protected:
 	float wm_end_time = 0.f;
 	u32 CurrentFrame;
 	Fmatrix	Matrix_Prev;
-	Fmatrix Matrix_Temp;
+	Fmatrix Matrix_Temp[2]; // one per view (normal, scope)
+	u32 ScopeFrame = u32(-1); // last frame drawn by the scope view
 
 	// Globals
 	CInifile* pUserData;

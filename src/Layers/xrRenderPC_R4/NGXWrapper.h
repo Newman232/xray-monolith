@@ -61,6 +61,9 @@ class SLWrapper
         //NVSDK_NGX_Parameter* m_ngxParameters = nullptr;
         //NVSDK_NGX_Handle* m_dlssFeature = nullptr;
     
+        void EvaluateView(u32 view, bool reset);
+        bool m_bScopeReady = false;
+
         bool m_SLInit = false;
         bool m_bDlssInit = false;
         bool m_bReflexInit = false;

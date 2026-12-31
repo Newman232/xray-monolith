@@ -69,6 +69,42 @@ void FSR3Wrapper::InitFSR3()
 
 
 
+bool FSR3Wrapper::CreateScopeContext()
+{
+    if (m_bScopeInit)
+        return true;
+    if (m_bScopeFailed)
+        return false;
+    m_bScopeFailed = true;
+
+    const size_t scratchBufferSize = ffxGetScratchMemorySizeDX11(FFX_FSR3_CONTEXT_COUNT);
+    void* scratchBuffer = calloc(scratchBufferSize, 1);
+    if (!scratchBuffer)
+        return false;
+
+    FfxInterface fsrInterface;
+    FfxErrorCode ret = ffxGetInterfaceDX11(&fsrInterface, ffxGetDeviceDX11(HW.pDevice),
+        scratchBuffer, scratchBufferSize, FFX_FSR3_CONTEXT_COUNT);
+    if (ret == FFX_OK)
+    {
+        FfxFsr3ContextDescription desc = m_contextDesc;
+        desc.backendInterfaceUpscaling = fsrInterface;
+        ret = ffxFsr3ContextCreate(&m_scopeContext, &desc);
+    }
+
+    if (ret != FFX_OK)
+    {
+        Msg("! FSR : Failed to create the scope view's context : { %s }", ResultToString(ret).c_str());
+        free(scratchBuffer);
+        return false;
+    }
+
+    m_scopeScratchBuffer = scratchBuffer;
+    m_bScopeInit = true;
+    m_bScopeFailed = false;
+    return true;
+}
+
 void FSR3Wrapper::DispatchUpscale()
 {
     if (!m_bFsrInit)
@@ -89,13 +125,14 @@ void FSR3Wrapper::DispatchUpscale()
     //dispatchParameters.transparencyAndComposition = ffxGetResourceDX11(nullptr, L"FSR2_TransparencyAndCompositionMap");
     dispatchParameters.upscaleOutput = ffxGetResource(RImplementation.Target->rt_sceneAA->pSurface, L"FSR3_Output", FFX_RESOURCE_STATE_UNORDERED_ACCESS);
     
-    dispatchParameters.jitterOffset.x = Device.HaltonJittering[Device.dwFrame % 72].x;
-    dispatchParameters.jitterOffset.y = Device.HaltonJittering[Device.dwFrame % 72].y;
+    dispatchParameters.jitterOffset.x = Device.HaltonJittering[Device.m_JitterIndex % 72].x;
+    dispatchParameters.jitterOffset.y = Device.HaltonJittering[Device.m_JitterIndex % 72].y;
 
     dispatchParameters.motionVectorScale.x = -(float)Device.Real_Width;
     dispatchParameters.motionVectorScale.y = -(float)Device.Real_Height;
     
-    dispatchParameters.reset = false;
+    const bool scope = Device.m_ViewIndex == 1 && CreateScopeContext();
+    dispatchParameters.reset = Device.m_ViewIndex == 1 && (Device.m_ViewReset || !scope);
     
     dispatchParameters.enableSharpening = false;
     dispatchParameters.sharpness = 0.0f;
@@ -111,7 +148,7 @@ void FSR3Wrapper::DispatchUpscale()
 
     //dispatchParameters.flags = ps_dev_param_6.w > 0 ? FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW : 0;
 
-    FfxErrorCode errorCode = ffxFsr3ContextDispatchUpscale(&m_context, &dispatchParameters);
+    FfxErrorCode errorCode = ffxFsr3ContextDispatchUpscale(scope ? &m_scopeContext : &m_context, &dispatchParameters);
 
     if (errorCode != FFX_OK)
     {
@@ -122,6 +159,13 @@ void FSR3Wrapper::DispatchUpscale()
 
 void FSR3Wrapper::Destroy()
 {
+    if (m_bScopeInit)
+        ffxFsr3ContextDestroy(&m_scopeContext);
+    m_bScopeInit = false;
+    m_bScopeFailed = false;
+    free(m_scopeScratchBuffer);
+    m_scopeScratchBuffer = nullptr;
+
     if (m_bFsrInit)
     {
         ffxFsr3ContextDestroy(&m_context);

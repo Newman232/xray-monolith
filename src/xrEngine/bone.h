@@ -31,7 +31,7 @@ public:
 	Fmatrix mTransformHidden; // hidden x-form matrix (local to model)
 	Fmatrix mRenderTransform; // final x-form matrix (model_base -> bone -> model)
 	Fmatrix mRenderTransform_prev; // Prev x-form matrix
-	Fmatrix mRenderTransform_temp; // Temp var
+	Fmatrix mRenderTransform_temp[2]; // Temp var, one per view (normal, scope)
 private:
 	BoneCallback Callback;
 	void* Callback_Param;

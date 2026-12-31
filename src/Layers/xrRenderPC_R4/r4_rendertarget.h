@@ -251,6 +251,19 @@ public:
 	ref_shader s_ssfx_hud[5]; // SSS24
 
 	Fmatrix Matrix_previous, Matrix_current, Matrix_Prev_to_Cur;
+
+	// PiP scopes: buffers that carry over from frame to frame. The main targets hold the history of the view
+	// being drawn, these hold the other view's.
+	struct SViewHistoryRT
+	{
+		ref_rt* main;
+		ref_rt other;
+		float clear; // value of an empty buffer
+	};
+	xr_vector<SViewHistoryRT> view_history_rt;
+	u32 view_history_index = 0;
+	void create_view_history(u32 SampleCount);
+	void select_view_history();
 	//Fmatrix Matrix_HUD_previous, Matrix_HUD_current;
 	Fvector3 Position_previous;
 	//bool RVelocity;

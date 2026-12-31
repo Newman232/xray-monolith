@@ -135,6 +135,25 @@ public:
 	Fmatrix mProject_saved;
 	Fmatrix mFullTransform_saved;
 
+	// PiP scopes: the normal view [0] and the scope view [1] take turns, so each keeps its own previous frame
+	struct SViewHistory
+	{
+		Fmatrix mView;
+		Fmatrix mProject;
+		Fmatrix mFullTransform;
+		Fmatrix mViewHud, mProjectHud, mFullTransformHud;
+		Fmatrix mViewCam, mProjectCam, mFullTransformCam;
+		Fvector4 wind_anim;
+		u32 jitter = 0;
+		u32 frame = u32(-1);
+	};
+	SViewHistory m_ViewHistory[2];
+	u32 m_ViewIndex = 0;          // view drawn by this frame
+	bool m_ViewReset = false;     // that view has no usable previous frame
+	bool m_ViewAfterScope = false; // the previous frame was the scope view's
+	u32 m_JitterIndex = 0;
+	u32 m_JitterIndex_prev = 0;
+
 	float fFOV;
 	float fASPECT;
 	float ViewportNear = 0.2f;
@@ -187,6 +206,8 @@ public:
 		IC bool IsSVPActive() { return isActive; }
 		void SetSVPActive(bool bState);
 		bool    IsSVPFrame();
+		// PiP scopes: this frame uses the scope camera, even if the scope view was switched off after the camera was set
+		bool    IsScopeCamera() { return isCamReady || IsSVPFrame(); }
 
 		IC u8 GetSVPFrameDelay() { return frameDelay; }
 		void  SetSVPFrameDelay(u8 iDelay)
