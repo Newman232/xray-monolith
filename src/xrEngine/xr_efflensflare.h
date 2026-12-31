@@ -127,6 +127,7 @@ public:
 	virtual ~CLensFlare();
 
 	void OnFrame(shared_str id);
+	void UpdateGradient();
 	void __fastcall Render(BOOL bSun, BOOL bFlares, BOOL bGradient);
 	void OnDeviceCreate();
 	void OnDeviceDestroy();

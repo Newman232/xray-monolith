@@ -489,8 +489,12 @@ void CLensFlare::OnFrame(shared_str id)
 	 */
 #endif
 	clamp(fBlend, 0.0f, 1.0f);
+}
 
-	// gradient
+// PiP scopes: called when the flares are drawn, so the sun's place on screen comes from the camera in use. In OnFrame
+// the camera is still the previous frame's, which can be the scope's.
+void CLensFlare::UpdateGradient()
+{
 	if (m_Current->m_Flags.is(CLensFlareDescriptor::flGradient))
 	{
 		Fvector scr_pos;
@@ -518,6 +522,9 @@ void CLensFlare::Render(BOOL bSun, BOOL bFlares, BOOL bGradient)
 	if (!bRender) return;
 	if (!m_Current) return;
 	VERIFY(m_Current);
+
+	if (bGradient)
+		UpdateGradient();
 
 	m_pRender->Render(*this, bSun, bFlares, bGradient);
 
