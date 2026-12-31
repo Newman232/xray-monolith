@@ -469,7 +469,15 @@ void CActor::IR_OnMouseMove(int dx, int dy)
 	const float LookFactor = GetLookFactor();
 
 	CCameraBase* C = cameras[cam_active];
-    float scale = (C->f_fov / g_fov) * (psMouseSens * sens_multiple) * psMouseSensScale / 50.f / LookFactor;
+	// PiP scopes: the mouse slows down with the lens zoom, as it does when the whole view zooms
+	float view_fov = C->f_fov;
+	if (cam_active == eacFirstEye)
+	{
+		CWeapon* pip_weapon = smart_cast<CWeapon*>(inventory().ActiveItem());
+		if (pip_weapon && pip_weapon->IsZoomed() && pip_weapon->IsPipAiming())
+			view_fov = pip_weapon->GetPipTargetFov();
+	}
+    float scale = (view_fov / g_fov) * (psMouseSens * sens_multiple) * psMouseSensScale / 50.f / LookFactor;
 	if (dx)
 	{
 		float d = float(dx) * scale;

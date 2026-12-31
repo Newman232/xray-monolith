@@ -97,7 +97,16 @@ public:
 	float CWeapon::GetSecondVPFov() const;
 	IC float GetZRotatingFactor()    const { return m_zoom_params.m_fZoomRotationFactor; }
 	IC float GetSecondVPZoomFactor() const { return m_zoom_params.m_fSecondVPFovFactor; }
-	IC float IsSecondVPZoomPresent() const { return GetSecondVPZoomFactor() > 0.005f; }
+	IC float IsSecondVPZoomPresent() const { return m_bPipScope || GetSecondVPZoomFactor() > 0.005f; }
+
+	// PiP scopes (pip_scope = on): the scope's zoom drives only the lens, the normal view keeps its field of view
+	bool m_bPipScope = false;
+	float m_fPipLensZoom = 1.f; // extra magnification on top of the zoom factor (pip_lens_zoom)
+	float m_fPipFov = 0.f; // field of view the zoom factor stands for, in degrees
+	bool m_bPipLensOff = false; // a magnifier folded away: its zoom factor is 0
+	IC bool IsPipAiming() const { return m_bPipScope && m_zoomtype == 0 && !(IsZoomed() ? GetZoomFactor() < 0.1f : m_bPipLensOff); }
+	float GetPipTargetFov() const;
+	float GetPipCameraFov() const;
 
 	// Up
 	// Magazine system & etc

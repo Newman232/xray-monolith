@@ -873,6 +873,9 @@ void CWeapon::Load(LPCSTR section)
 		m_bAutoSpawnAmmo = TRUE;
 
 	m_zoom_params.m_fSecondVPFovFactor = READ_IF_EXISTS(pSettings, r_float, section, "scope_lense_fov", 0.0f);
+	m_bPipScope = !!READ_IF_EXISTS(pSettings, r_bool, section, "pip_scope", FALSE);
+	m_fPipLensZoom = READ_IF_EXISTS(pSettings, r_float, section, "pip_lens_zoom", 1.f);
+	clamp(m_fPipLensZoom, 1.f, 4.f);
 	m_zoom_params.m_bHideCrosshairInZoom = true;
 
 	if (pSettings->line_exist(hud_sect, "zoom_hide_crosshair"))
@@ -3617,13 +3620,54 @@ float CWeapon::GetSecondVPFov() const
 	return GetSecondVPZoomFactor() * g_fov;
 }
 
+// Field of view the current zoom factor stands for (same rule as CActor::currentFOV)
+float CWeapon::GetPipTargetFov() const
+{
+	float fov = GetZoomFactor() * 0.75f;
+	if (fov < 0.1f || fov > g_fov)
+		fov = g_fov;
+	return fov;
+}
+
+// Field of view of the scope camera
+float CWeapon::GetPipCameraFov() const
+{
+	const float fov = m_fPipFov > 0.1f ? m_fPipFov : g_fov;
+	float lens_zoom = m_fPipLensZoom;
+
+	// Scopes that go down to 1x: no extra magnification there
+	const float min_fov = GetEffectiveMinScopeZoomFactor() * 0.75f;
+	const float max_fov = m_zoom_params.m_fScopeZoomFactor * 0.75f;
+	if (m_zoom_params.m_bUseDynamicZoom && min_fov > g_fov * 0.95f && min_fov - max_fov > 0.1f)
+	{
+		float part = (min_fov - fov) / (min_fov - max_fov);
+		clamp(part, 0.f, 1.f);
+		lens_zoom = 1.f + (lens_zoom - 1.f) * part;
+	}
+
+	return rad2deg(2.f * atanf(tanf(deg2rad(fov) * 0.5f) / lens_zoom));
+}
+
 void CWeapon::UpdateSecondVP()
 {
 	if (!(ParentIsActor() && (m_pInventory != NULL) && (m_pInventory->ActiveItem() == this)))
 		return;
 
+	// While the gun is lowered the lens keeps its last zoom
+	if (m_bPipScope && m_zoomtype == 0 && IsZoomed())
+		m_bPipLensOff = GetZoomFactor() < 0.1f;
+
+	if (IsZoomed() && IsPipAiming())
+	{
+		const float target = GetPipTargetFov();
+		if (m_fPipFov < 0.1f || !Device.m_SecondViewport.IsSVPActive())
+			m_fPipFov = target;
+		else
+			m_fPipFov += (target - m_fPipFov) * (1.f - expf(-14.f * Device.fTimeDelta));
+	}
+
 	CActor* pActor = smart_cast<CActor*>(H_Parent());
-	Device.m_SecondViewport.SetSVPActive(m_zoomtype == 0 && pActor->cam_Active() == pActor->cam_FirstEye() && IsSecondVPZoomPresent() && m_zoom_params.m_fZoomRotationFactor > 0.05f);
+	Device.m_SecondViewport.SetSVPActive(m_zoomtype == 0 && pActor->cam_Active() == pActor->cam_FirstEye() && (m_bPipScope ? IsPipAiming() : IsSecondVPZoomPresent()) && m_zoom_params.m_fZoomRotationFactor > 0.05f);
 }
 
 Fmatrix CWeapon::RayTransform()

@@ -1111,6 +1111,10 @@ float CActor::currentFOV()
 		(!pWeapon->ZoomTexture() || (!pWeapon->IsRotatingToZoom() && pWeapon->ZoomTexture()))
 	)
 	{
+		// PiP scopes: only the lens is zoomed
+		if (pWeapon->IsPipAiming())
+			return g_fov;
+
 		if (pWeapon->GetZoomFactor() == 0)
 			return atan(tan(g_fov * (0.5 * PI / 180)) / g_ironsights_factor) / (0.5 * PI / 180);
 		else
@@ -1233,12 +1237,15 @@ void CActor::UpdateCL()
 
 			// Apply Weapon Data in Shaders
 			g_pGamePersistent->m_pGShaderConstants->hud_params.x = pWeapon->GetZRotatingFactor();
-			g_pGamePersistent->m_pGShaderConstants->hud_params.y = pWeapon->GetSecondVPZoomFactor();
+			g_pGamePersistent->m_pGShaderConstants->hud_params.y = pWeapon->m_bPipScope ? pWeapon->GetPipCameraFov() : pWeapon->GetSecondVPZoomFactor();
 			g_pGamePersistent->m_pGShaderConstants->hud_params.z = pWeapon->GetHudFov();
 			g_pGamePersistent->m_pGShaderConstants->hud_params.w = Device.m_SecondViewport.IsSVPFrame();
 
 			g_pGamePersistent->m_pGShaderConstants->hud_fov_params.x = pWeapon->CurrentZoomFactor();
 			g_pGamePersistent->m_pGShaderConstants->hud_fov_params.y = pWeapon->GetEffectiveMinScopeZoomFactor();
+			// PiP scopes: z = on, w = field of view the lens zoom stands for
+			g_pGamePersistent->m_pGShaderConstants->hud_fov_params.z = pWeapon->IsPipAiming() ? 1.f : 0.f;
+			g_pGamePersistent->m_pGShaderConstants->hud_fov_params.w = pWeapon->m_bPipScope ? pWeapon->m_fPipFov : 0.f;
 		}
 	}
 #ifdef STATIONARYMGUN_NEW
