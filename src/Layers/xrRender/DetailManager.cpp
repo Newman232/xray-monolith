@@ -328,7 +328,10 @@ void CDetailManager::UpdateVisibleM()
 	Fvector EYE = RDEVICE.vCameraPosition_saved;
 
 	CFrustum View;
-	View.CreateFromMatrix(RDEVICE.mFullTransform_saved, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+	Fmatrix view_matrix = RDEVICE.mFullTransform_saved;
+	if (RDEVICE.m_LensCrop && RDEVICE.m_ViewIndex == 1)
+		RDEVICE.CropLensMatrix(view_matrix); // PiP scopes: only the part the lens shows
+	View.CreateFromMatrix(view_matrix, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 
 	CFrustum View_old;
 	Fmatrix Viewm_old = RDEVICE.mFullTransform;

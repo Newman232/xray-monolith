@@ -962,7 +962,7 @@ void CRender::rmNear()
 	IRender_Target* T = getTarget();
 	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0, 0.02f};
 
-	HW.pContext->RSSetViewports(1, &VP);
+	StateManager.SetViewport(VP);
 	//CHK_DX				(HW.pDevice->SetViewport(&VP));
 }
 
@@ -971,7 +971,7 @@ void CRender::rmFar()
 	IRender_Target* T = getTarget();
 	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0.99999f, 1.f};
 
-	HW.pContext->RSSetViewports(1, &VP);
+	StateManager.SetViewport(VP);
 	//CHK_DX				(HW.pDevice->SetViewport(&VP));
 }
 
@@ -980,7 +980,7 @@ void CRender::rmNormal()
 	IRender_Target* T = getTarget();
 	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0, 1.f};
 
-	HW.pContext->RSSetViewports(1, &VP);
+	StateManager.SetViewport(VP);
 	//CHK_DX				(HW.pDevice->SetViewport(&VP));
 }
 

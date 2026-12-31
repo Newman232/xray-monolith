@@ -21,7 +21,7 @@ void CRenderTarget::phase_smap_spot(light* L)
 		VERIFY(!"Use HW SMap only for DX10!");
 	D3D_VIEWPORT VP = {(float)L->X.S.posX, (float)L->X.S.posY, (float)L->X.S.size, (float)L->X.S.size, 0, 1};
 	//CHK_DX								(HW.pDevice->SetViewport(&VP));
-	HW.pContext->RSSetViewports(1, &VP);
+	StateManager.SetViewport(VP);
 
 	// Misc		- draw only front-faces //back-faces
 	RCache.set_CullMode(CULL_CCW);

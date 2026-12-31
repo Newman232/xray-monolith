@@ -74,6 +74,28 @@ void CRender::render_menu()
 
 extern u32 g_r;
 
+// PiP scopes: sun shafts spread across the whole screen from the sun, so near the sun the lens needs the whole picture
+static bool sun_shafts_reach_lens()
+{
+	if (ps_sunshafts_mode != R2SS_SCREEN_SPACE && ps_sunshafts_mode != R2SS_COMBINE_SUNSHAFTS)
+		return false;
+	if (g_pGamePersistent->Environment().CurrentEnv->m_fSunShaftsIntensity <= 0.001f)
+		return false;
+
+	const light* sun = (light*)RImplementation.Lights.sun_adapted._get();
+	const Fmatrix& M = Device.mFullTransform;
+	const Fvector D = Fvector().set(sun->direction).invert();
+	const float w = D.x * M._14 + D.y * M._24 + D.z * M._34;
+	if (w <= EPS_S)
+		return false; // behind
+
+	const float x = (D.x * M._11 + D.y * M._21 + D.z * M._31) / w * .5f + .5f;
+	const float y = (D.x * M._12 + D.y * M._22 + D.z * M._32) / w * -.5f + .5f;
+	const float dx = _max(_max(Device.m_LensCropLeft - x, x - Device.m_LensCropRight), 0.f);
+	const float dy = _max(_max(-y, y - 1.f), 0.f) * 1.333f * Device.dwHeight / Device.dwWidth;
+	return _sqrt(dx * dx + dy * dy) < _max(ps_r2_ss_sunshafts_length, 1.f) * ps_r2_ss_sunshafts_radius;
+}
+
 void CRender::Render()
 {
 	PIX_EVENT_C(CRender_Render, dx10_marker_frame);
@@ -142,7 +164,15 @@ void CRender::Render()
 	// Msg						("sstatic: %s, sun: %s",o.sunstatic?;"true":"false", bSUN?"true":"false");
 
 	// HOM
-	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+	// PiP scopes: draw only the part of the scope view that the lens shows
+	const bool lens_crop = Device.m_LensCrop && Device.m_SecondViewport.IsSVPFrame() && o.ssfx_core && !sun_shafts_reach_lens();
+	Fmatrix view_matrix = Device.mFullTransform;
+	if (lens_crop)
+	{
+		Device.CropLensMatrix(view_matrix);
+		StateManager.SetLensCrop(true, _max(Device.m_LensCropLeft, 0.f), _min(Device.m_LensCropRight, 1.f));
+	}
+	ViewBase.CreateFromMatrix(view_matrix, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
     HOM.MT_RENDER();
 
 	Target->phase_scene_prepare();
@@ -426,6 +456,7 @@ void CRender::Render()
 		PIX_EVENT_C(DEFER_LIGHT_COMBINE, dx10_marker_lights);
 		Target->phase_combine();
 	}
+	StateManager.SetLensCrop(false);
 
 	if (Details)
 		Details->details_clear();

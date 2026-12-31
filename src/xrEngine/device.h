@@ -159,6 +159,26 @@ public:
 	float m_LensNear = 0.2f;      // clip planes of the last applied camera
 	float m_LensFar = 1000.f;
 	u32 m_LensHoldFrame = 0;      // lens frames update the game as usual until this frame
+
+	// The part of the screen the lens covers, 0..1 from left to right. The scope view is only drawn there.
+	bool m_LensCrop = false;      // this lens frame is cropped
+	float m_LensCropLeft = 0.f;
+	float m_LensCropRight = 1.f;
+	float m_LensLeft = 0.f;       // the lens itself, in the normal frame m_LensRectFrame
+	float m_LensRight = 1.f;
+	u32 m_LensRectFrame = u32(-1);
+
+	// Narrows a view-projection matrix to the cropped part, for culling
+	void CropLensMatrix(Fmatrix& m) const
+	{
+		const float slack = .01f;
+		const float left = m_LensCropLeft - slack, right = m_LensCropRight + slack;
+		const float center = left + right - 1.f, size = right - left;
+		m._11 = (m._11 - center * m._14) / size;
+		m._21 = (m._21 - center * m._24) / size;
+		m._31 = (m._31 - center * m._34) / size;
+		m._41 = (m._41 - center * m._44) / size;
+	}
 	u32 m_JitterIndex = 0;
 	u32 m_JitterIndex_prev = 0;
 
@@ -401,6 +421,7 @@ public:
 	void End();
 	void FrameMove();
 	bool CanShareLensFrame(); // PiP scopes
+	void SetLensRect(float left, float right);
 	void LensCameraBegin();
 	void LensCameraEnd();
 

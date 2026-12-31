@@ -606,6 +606,7 @@ void CRenderTarget::phase_bus(u32 stage)
 		return;
 
 	PIX_EVENT(phase_bus);
+	CLensCropPause crop_pause; // passes can keep whole targets of any size
 	const bool svp = Device.m_SecondViewport.IsSVPFrame();
 	CRT* scene = bus_scene_target(stage);
 

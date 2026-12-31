@@ -68,6 +68,7 @@ void CalcGauss_wave(
 void CRenderTarget::phase_bloom()
 {
 	PIX_EVENT_C(phase_bloom, dx10_marker_post);
+	CLensCropPause crop_pause; // small targets drawn with the screen's viewport
 	u32 Offset;
 
 	// Targets

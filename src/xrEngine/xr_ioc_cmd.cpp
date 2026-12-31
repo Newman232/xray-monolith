@@ -1122,6 +1122,7 @@ float g_AimLookFactor = 1.f;
 int ps_framelimiter = 0;
 extern ENGINE_API int ps_pip_fast_lens;
 extern ENGINE_API int ps_pip_fast_reflex;
+extern ENGINE_API int ps_pip_crop_lens;
 extern u32 g_crosshair_color;
 float g_freelook_z_offset;
 float g_ironsights_factor = 1.25f;
@@ -1359,6 +1360,7 @@ void CCC_Register()
 	CMD4(CCC_Integer, "r__framelimit", &ps_framelimiter, 0, 500);
 	CMD4(CCC_Integer, "pip_fast_lens", &ps_pip_fast_lens, 0, 1);
 	CMD4(CCC_Integer, "pip_fast_reflex", &ps_pip_fast_reflex, 0, 1);
+	CMD4(CCC_Integer, "pip_crop_lens", &ps_pip_crop_lens, 0, 1);
 	CMD3(CCC_Mask, "rs_refresh_60hz", &psDeviceFlags, rsRefresh60hz);
 	CMD3(CCC_Mask, "dbg_ph_shapes", &psDeviceFlags2, rsDBGDrawPHShapes);
 	CMD3(CCC_Mask, "dbg_ph_bones", &psDeviceFlags2, rsDBGDrawPHBones);

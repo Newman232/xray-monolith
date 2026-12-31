@@ -47,7 +47,7 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 			0, 1
 		};
 		//CHK_DX								(HW.pDevice->SetViewport(&VP));
-		HW.pContext->RSSetViewports(1, &VP);
+		StateManager.SetViewport(VP);
 	}
 
 	// Stencil	- disable

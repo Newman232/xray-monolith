@@ -335,6 +335,7 @@ void mt_FreezeThread(void *ptr) {
 // PiP scopes
 ENGINE_API int ps_pip_fast_lens = 1;   // lens frames reuse the normal frame's game update
 ENGINE_API int ps_pip_fast_reflex = 1; // lens frames are never shown, so Reflex isn't told about them
+ENGINE_API int ps_pip_crop_lens = 1;   // lens frames only draw the part of the screen the lens covers
 extern bool IsMainMenuActive();
 
 // Only the camera's field of view differs between a normal frame and the lens frame after it
@@ -344,6 +345,32 @@ bool CRenderDevice::CanShareLensFrame()
 		dwFrame >= m_LensHoldFrame && b_is_Active && !psDeviceFlags.test(rsConstantFPS) && !IsMainMenuActive() &&
 		g_pGamePersistent && g_pGamePersistent->m_pGShaderConstants->hud_params.y > 0.1f &&
 		g_pGameLevel && g_pGameLevel->bReady && g_pGameLevel->CurrentEntity();
+}
+
+// Called by the normal frame that drew the lens. The next lens frame is shown one normal frame later.
+void CRenderDevice::SetLensRect(float left, float right)
+{
+	const bool known = m_LensRectFrame != u32(-1) && dwFrame - m_LensRectFrame <= 4;
+	const float move_left = known ? left - m_LensLeft : 0.f;
+	const float move_right = known ? right - m_LensRight : 0.f;
+	m_LensLeft = left;
+	m_LensRight = right;
+	m_LensRectFrame = dwFrame;
+
+	// Room for the lens to move as much again, twice over
+	const float room = .03f;
+	const float need_left = left + _min(2.f * move_left, 0.f) - room;
+	const float need_right = right + _max(2.f * move_right, 0.f) + room;
+
+	// Keep the strip where it is while the lens stays inside, so that what was drawn before stays usable
+	const float width = need_right - need_left;
+	if (known && need_left >= m_LensCropLeft && need_right <= m_LensCropRight &&
+		m_LensCropRight - m_LensCropLeft < width + .2f)
+		return;
+
+	const float margin = .05f;
+	m_LensCropLeft = need_left - margin;
+	m_LensCropRight = need_right + margin;
 }
 
 static struct
@@ -496,6 +523,8 @@ void CRenderDevice::on_idle()
 
 	m_LensFrame = m_SecondViewport.IsSVPActive() && (dwFrame + 1) % m_SecondViewport.GetSVPFrameDelay() == 0;
 	m_LensShared = m_LensFrame && CanShareLensFrame();
+	m_LensCrop = m_LensFrame && ps_pip_crop_lens && m_LensRectFrame == dwFrame &&
+		m_LensCropRight - m_LensCropLeft < .9f;
 
 	// The perf hub reads the last recorded frame in seqFrame, which a shared lens frame doesn't run
 	const bool record_gate = frame_record_on;

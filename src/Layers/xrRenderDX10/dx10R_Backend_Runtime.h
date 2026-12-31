@@ -445,6 +445,8 @@ IC void CBackend::set_Scissor(Irect* R)
 		StateManager.EnableScissoring(FALSE);
 		HW.pContext->RSSetScissorRects(0, 0);
 	}
+	if (StateManager.IsLensCrop())
+		StateManager.ApplyLensCrop();
 }
 
 IC void CBackend::set_Stencil(u32 _enable, u32 _func, u32 _ref, u32 _mask, u32 _writemask, u32 _fail, u32 _pass,

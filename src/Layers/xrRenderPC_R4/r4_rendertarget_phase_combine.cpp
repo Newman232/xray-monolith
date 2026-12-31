@@ -6,6 +6,98 @@
 void bus_readback_capture(u32 source, ID3D11Resource* res);
 
 #include "NGXWrapper.h"
+#include "../xrRender/FSkinned.h"
+#include "../xrRender/SkeletonCustom.h"
+
+// PiP scopes: tells the next lens frame which part of the screen the lens covers
+static void find_lens_rect()
+{
+	float left = flt_max, right = -flt_max;
+	auto add_box = [&](const Fbox& box, const Fmatrix& world)
+	{
+		Fmatrix M;
+		M.mul(Device.mFullTransformHud, world);
+		for (int i = 0; i < 8; ++i)
+		{
+			Fvector p;
+			box.getpoint(i, p);
+			const float x = p.x * M._11 + p.y * M._21 + p.z * M._31 + M._41;
+			const float w = p.x * M._14 + p.y * M._24 + p.z * M._34 + M._44;
+			if (w <= EPS_S)
+				return false;
+			left = _min(left, x / w * .5f + .5f);
+			right = _max(right, x / w * .5f + .5f);
+		}
+		return true;
+	};
+
+	for (auto& item : RImplementation.GMBase.RGraph.mapScopeHUDFix)
+	{
+		dxRender_Visual* V = item.pVisual;
+		const Fbox& box = V->vis.box;
+		if (!(box.max.x >= box.min.x && box.max.y >= box.min.y && box.max.z >= box.min.z) || box.getradius() < EPS_S)
+			return; // unknown size: the next lens frame draws the whole picture
+
+		CSkeletonX* skin = nullptr;
+		if (V->Type == MT_SKELETON_GEOMDEF_ST)
+			skin = static_cast<CSkeletonX_ST*>(V);
+		else if (V->Type == MT_SKELETON_GEOMDEF_PM)
+			skin = static_cast<CSkeletonX_PM*>(V);
+
+		if (!skin)
+		{
+			if (!add_box(box, *item.pMatrix))
+				return;
+			continue;
+		}
+
+		CKinematics* K = skin->get_parent();
+		if (!K || !skin->used_bones())
+			return;
+		for (u32 i = 0; i < skin->used_bones(); ++i)
+		{
+			const u16 bone = skin->used_bone(i);
+			if (!K->LL_GetBoneVisible(bone))
+				continue;
+			Fmatrix world;
+			world.mul_43(*item.pMatrix, K->LL_GetTransform_R(bone));
+			if (!add_box(box, world))
+				return;
+		}
+	}
+
+	if (left < right && right > 0.f && left < 1.f)
+		Device.SetLensRect(left, right);
+}
+
+// PiP scopes: the upscaler measures the brightness of the whole picture, so repeat the drawn strip over the rest
+static void fill_lens_crop(CRT* image, CRT* temp)
+{
+	const u32 width = image->dwWidth, height = image->dwHeight;
+	const u32 x0 = clampr(iFloor(StateManager.LensCropLeft() * width) + 1, 0, int(width));
+	const u32 x1 = clampr(iCeil(StateManager.LensCropRight() * width) - 1, 0, int(width));
+	if (x1 <= x0 || temp->dwWidth != width || temp->dwHeight != height)
+		return;
+
+	const u32 strip = x1 - x0;
+	D3D11_BOX box = {x0, 0, 0, x1, height, 1};
+	HW.pContext->CopySubresourceRegion(temp->pSurface, 0, x0, 0, 0, image->pSurface, 0, &box);
+
+	for (u32 x = x1; x < width; x += strip)
+	{
+		box.left = x0;
+		box.right = x0 + _min(strip, width - x);
+		HW.pContext->CopySubresourceRegion(image->pSurface, 0, x, 0, 0, temp->pSurface, 0, &box);
+	}
+	for (u32 x = x0; x > 0;)
+	{
+		const u32 size = _min(strip, x);
+		x -= size;
+		box.left = x1 - size;
+		box.right = x1;
+		HW.pContext->CopySubresourceRegion(image->pSurface, 0, x, 0, 0, temp->pSurface, 0, &box);
+	}
+}
 
 #define STENCIL_CULL 0
 
@@ -766,6 +858,9 @@ void CRenderTarget::phase_combine()
             HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
             _RELEASE(zbuffer_res);
 
+            if (StateManager.IsLensCrop())
+                fill_lens_crop(&*rt_Generic_0, &*rt_Generic_temp);
+
             //phase_ssfx_upscale_prepare();
 
             switch (ps_ssfx_upscaler)
@@ -823,6 +918,9 @@ void CRenderTarget::phase_combine()
                 phase_3DSSReticle(); // Redotix99: for 3D Shader Based Scopes
             }
         }
+
+        if (Device.m_SecondViewport.IsSVPActive() && !Device.m_SecondViewport.IsScopeCamera())
+            find_lens_rect();
 
         // Always clear
         RImplementation.GMBase.RGraph.HUDMask.clear();        // r_dsgraph_render_hudfull()

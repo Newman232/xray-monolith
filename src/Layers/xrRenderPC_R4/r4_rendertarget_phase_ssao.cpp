@@ -6,7 +6,7 @@ void set_viewport(ID3DDeviceContext* dev, float w, float h)
 	{
 		0, 0, w, h, 0.f, 1.f
 	};
-	dev->RSSetViewports(1, viewport);
+	StateManager.SetViewport(viewport[0]);
 }
 
 void CRenderTarget::phase_ssao()

@@ -43,7 +43,7 @@ void CRenderTarget::set_viewport_size(ID3DDeviceContext * dev, float w, float h)
 {
 	custom_viewport[0].Width = w;
 	custom_viewport[0].Height = h;
-	dev->RSSetViewports(1, custom_viewport);
+	StateManager.SetViewport(custom_viewport[0]);
 }
 
 void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, const ref_rt& _4, ID3DDepthStencilView* zb)

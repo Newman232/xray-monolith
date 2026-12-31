@@ -190,6 +190,44 @@ void dx10StateManager::ValidateBDesc()
 	}
 }
 
+void dx10StateManager::SetViewport(const D3D_VIEWPORT& VP)
+{
+	HW.pContext->RSSetViewports(1, &VP);
+	m_Viewport = VP;
+	ApplyLensCrop();
+}
+
+void dx10StateManager::SetLensCrop(bool bEnable, float fLeft, float fRight)
+{
+	m_bLensCrop = bEnable;
+	m_fLensLeft = fLeft;
+	m_fLensRight = fRight;
+	ApplyLensCrop();
+}
+
+void dx10StateManager::ApplyLensCrop()
+{
+	const D3D_VIEWPORT& VP = m_Viewport;
+	const bool bScissor = m_bLensCrop && VP.TopLeftX == 0 && VP.TopLeftY == 0 && VP.Height >= 1.f &&
+		_abs(float(VP.Width) * Device.Real_Height - float(VP.Height) * Device.Real_Width) < .01f * VP.Height * Device.Real_Width;
+
+	if (bScissor)
+	{
+		RECT R;
+		R.left = iFloor(m_fLensLeft * VP.Width);
+		R.right = iCeil(m_fLensRight * VP.Width);
+		R.top = 0;
+		R.bottom = iCeil(float(VP.Height));
+		HW.pContext->RSSetScissorRects(1, &R);
+	}
+
+	if (m_bLensScissor != bScissor)
+	{
+		m_bLensScissor = bScissor;
+		m_bRSNeedApply = true;
+	}
+}
+
 //	Sends states to DX10 runtime, creates new state objects if nessessary
 void dx10StateManager::Apply()
 {
@@ -204,7 +242,22 @@ void dx10StateManager::Apply()
 
 		ApplyDepthClipOverride();
 
-		HW.pContext->RSSetState(m_pRState);
+		ID3DRasterizerState* pRState = m_pRState;
+		if (m_bLensScissor)
+		{
+			D3D_RASTERIZER_DESC desc;
+			if (pRState)
+				pRState->GetDesc(&desc);
+			else
+			{
+				dx10StateUtils::ResetDescription(desc);
+				desc.MultisampleEnable = FALSE;
+			}
+			desc.ScissorEnable = TRUE;
+			pRState = RSManager.GetState(desc);
+		}
+
+		HW.pContext->RSSetState(pRState);
 		m_bRSNeedApply = false;
 	}
 

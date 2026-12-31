@@ -99,6 +99,10 @@ protected:
 	                       u16 bone_id, u32 iBase, u32 iCount) =0;
 public:
 	BOOL has_visible_bones();
+	// Bones that move this mesh
+	u32 used_bones() { return RenderMode == RM_SINGLE ? 1 : BonesUsed.size(); }
+	u16 used_bone(u32 i) { return RenderMode == RM_SINGLE ? u16(RMS_boneid) : BonesUsed[i]; }
+	CKinematics* get_parent() const { return Parent; }
 
 	//--DSR-- SilencerOverheat_start
 	BOOL has_bone_id(u16 bone_id)
