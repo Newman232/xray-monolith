@@ -339,6 +339,24 @@ void CDetailManager::UpdateVisibleM()
 	float fade_start = 1.f;
 	fade_start = fade_start * fade_start;
 	float fade_range = fade_limit - fade_start;
+
+	// PiP scopes: the normal view and the scope view take turns. Each picks its grass with its own field of view and
+	// keeps its own list. The global r_ssaDISCARD can still be the previous frame's here, so the other view's.
+	const u32 view = RDEVICE.m_ViewIndex;
+	const float tan_half_fov = 1.f / _max(_abs(RDEVICE.mProject_saved._22), EPS_S);
+	const float view_fov = _max(rad2deg(2.f * atanf(tan_half_fov)), 0.1f);
+	IRender_Target* view_target = RImplementation.getTarget();
+	const float r_ssaDISCARD = _sqr(ps_r__ssaDISCARD) /
+		(float(view_target->get_width() * view_target->get_height()) * _sqr(90.f / view_fov) * (EPS_S + ps_r__LOD));
+
+	// The scope zoomed or was just raised: pick its grass again right away
+	bool refresh = false;
+	if (view == 1 && (RDEVICE.m_ViewReset || _abs(tan_half_fov - m_scope_fov) > 0.05f * m_scope_fov))
+	{
+		refresh = true;
+		m_scope_fov = tan_half_fov;
+	}
+
 	float r_ssaCHEAP = 16 * r_ssaDISCARD;
     float fade_start_ssa = r_ssaDISCARD * ps_r__ssaDISCARD_fade_k;
 
@@ -395,7 +413,7 @@ void CDetailManager::UpdateVisibleM()
 				}
 #endif
 				// Add to visibility structures
-				if (RDEVICE.dwFrame > S.frame)
+				if (refresh || RDEVICE.dwFrame > (view == 1 ? S.frame_scope : S.frame))
 				{
 					// Calc fade factor	(per slot)
 					float dist_sq = EYE.distance_to_sqr(S.vis.sphere.P);
@@ -409,10 +427,16 @@ void CDetailManager::UpdateVisibleM()
 					float alpha_i = 1.f - alpha;
 					float dist_sq_rcp = 1.f / dist_sq;
 
+					u32 next_frame;
 					if(ps_r2_ls_flags.test(R2FLAG_FAST_DETAILS_UPDATE))
-						S.frame			= RDEVICE.dwFrame+1;
+						next_frame		= RDEVICE.dwFrame+1;
 					else
-						S.frame			= RDEVICE.dwFrame+Random.randI(15,30);
+						next_frame		= RDEVICE.dwFrame+Random.randI(15,30);
+
+					if (view == 1)
+						S.frame_scope	= next_frame;
+					else
+						S.frame			= next_frame;
 
                     u32 slot_hash = GetFvectorHash(S.vis.sphere.P);
 					for (int sp_id = 0; sp_id < dm_obj_in_slot; sp_id++)
@@ -420,9 +444,9 @@ void CDetailManager::UpdateVisibleM()
 						SlotPart& sp = S.G[sp_id];
 						if (sp.id == DetailSlot::ID_Empty) continue;
 
-						sp.r_items[0].clear_not_free();
-						sp.r_items[1].clear_not_free();
-						sp.r_items[2].clear_not_free();
+						sp.r_items[view][0].clear_not_free();
+						sp.r_items[view][1].clear_not_free();
+						sp.r_items[view][2].clear_not_free();
 
 						float R = objects[sp.id]->bv_sphere.R;
 						float Rq_drcp = R * R * dist_sq_rcp; // reordered expression for 'ssa' calc
@@ -470,7 +494,7 @@ void CDetailManager::UpdateVisibleM()
 							u32 vis_id = 0;
 							if (ssa > r_ssaCHEAP) vis_id = Item.vis_ID;
 
-							sp.r_items[vis_id].push_back(*siIT);
+							sp.r_items[view][vis_id].push_back(*siIT);
 							
 							if (S.hidden)
 							{
@@ -489,7 +513,7 @@ void CDetailManager::UpdateVisibleM()
 					SlotPart& sp = S.G[sp_id];
 					if (sp.id == DetailSlot::ID_Empty) continue;
 					for (u32 variant = 0; variant < 3; ++variant)
-						m_visibles[variant][sp.id].add(sp.r_items[variant]);
+						m_visibles[variant][sp.id].add(sp.r_items[view][variant]);
 				}
 			}
 		}

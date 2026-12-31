@@ -123,7 +123,8 @@ public:
 		// 
 		u32 id; // ID модельки
 		SlotItemVec items; // список кустиков
-		SlotItemVec r_items[3]; // список кустиков for render
+		SlotItemVec r_items[2][3]; // PiP scopes: one set per view (normal, scope)
+		// // список кустиков for render
 	};
 
 	enum SlotType
@@ -145,6 +146,8 @@ public:
 			u32 type :1;
 			u32 frame :30;
 		};
+
+		u32 frame_scope = 0; // PiP scopes: same as frame, for the scope view
 
 		int sx, sz; // координаты слота X x Y
 		vis_data vis; // 
@@ -295,6 +298,7 @@ public:
 
 	/// MT stuff
 	u32 m_frame_calc;
+	float m_scope_fov = 0.f; // PiP scopes: tan of half the scope field of view the grass was last picked for
 	xr_atomic_u32 m_frame_rendered;
 	xrCriticalSection m_mt_calc_guard;
 	void __stdcall MT_CALC();
