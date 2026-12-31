@@ -22,7 +22,22 @@ class cl_xform_##xf	: public R_constant_setup {	virtual void setup (R_constant* 
 	static cl_xform_##xf	binder_##xf
 BIND_DECLARE(w);
 BIND_DECLARE(invw);
-BIND_DECLARE(v);
+class cl_xform_v : public R_constant_setup
+{
+	virtual void setup(R_constant* C)
+	{
+#if defined(USE_DX11)
+		// PiP scopes: the lens reads the scope view's positions
+		if (RImplementation.Target->pip_lens_pass)
+		{
+			RCache.set_c(C, RImplementation.Target->pip_view);
+			return;
+		}
+#endif
+		RCache.xforms.set_c_v(C);
+	}
+};
+static cl_xform_v binder_v;
 BIND_DECLARE(p);
 BIND_DECLARE(wv);
 BIND_DECLARE(vp);
@@ -719,6 +734,14 @@ static class cl_inv_v : public R_constant_setup
 
 	virtual void setup(R_constant* C)
 	{
+#if defined(USE_DX11)
+		// PiP scopes: the lens reads the scope view's positions
+		if (RImplementation.Target->pip_lens_pass)
+		{
+			RCache.set_c(C, RImplementation.Target->pip_inv_view);
+			return;
+		}
+#endif
 		RCache.set_c(C, Device.mInvView);
 	}
 } binder_inv_v;

@@ -240,6 +240,8 @@ void CRenderTarget::phase_3DSSReticle()
 	// PiP scopes: the lens shaders magnify the picture they find in s_prev_frame. While they draw, that texture is the
 	// scope view, which is magnified already, so they need no code of their own for it. The constants they
 	// read the zoom from are adjusted to match (ogse_c_screen and bus_s3ds_zoom).
+	// Thermal lenses build their picture from the heat and position textures and the camera instead, so those are the
+	// scope view's too (pos_decompression_params, m_V and m_inv_V).
 	pip_lens_pass = Device.m_SecondViewport.IsSVPActive() && !Device.m_SecondViewport.IsSVPFrame() &&
 		g_pGamePersistent->m_pGShaderConstants->hud_fov_params.z > 0.5f;
 
@@ -249,14 +251,25 @@ void CRenderTarget::phase_3DSSReticle()
 		return;
 	}
 
-	CTexture* scene = &*(RImplementation.o.ssfx_core ? rt_sceneFinal : rt_Generic_temp)->pTexture;
-	RCache.unbind_texture(scene);
-	scene->swap_surface(*rt_secondVP->pTexture);
+	const bool ssfx = RImplementation.o.ssfx_core;
+	CRT* const swaps[][2] = {
+		{&*(ssfx ? rt_sceneFinal : rt_Generic_temp), &*rt_secondVP},
+		{&*(ssfx ? rt_upscaled_pos : rt_Generic_2), &*rt_pip_position},
+		{&*(ssfx ? rt_upscaled_heat : rt_Heat), &*rt_pip_heat}
+	};
+	auto swap_views = [&swaps]()
+	{
+		for (auto& pair : swaps)
+		{
+			CTexture* texture = &*pair[0]->pTexture;
+			RCache.unbind_texture(texture);
+			texture->swap_surface(*pair[1]->pTexture);
+		}
+	};
 
+	swap_views();
 	RImplementation.render_Reticle();
-
-	RCache.unbind_texture(scene);
-	scene->swap_surface(*rt_secondVP->pTexture);
+	swap_views();
 	pip_lens_pass = false;
 };
 #endif

@@ -491,6 +491,13 @@ public:
 	void phase_heatvision(); //--DSR-- HeatVision
 	void phase_3DSSReticle(); // Redotix99: for 3D Shader Based Scopes
 	bool pip_lens_pass = false; // PiP scopes: the lens being drawn shows the scope view
+	// PiP scopes: the scope view's positions, heat and camera, for thermal lenses
+	ref_rt rt_pip_position;
+	ref_rt rt_pip_heat;
+	Fmatrix pip_view = Fidentity;
+	Fmatrix pip_inv_view = Fidentity;
+	float pip_fov = 0.f;
+	void save_pip_view_data();
 	void phase_lut();
 	void phase_smaa();
 	void phase_scene_prepare();

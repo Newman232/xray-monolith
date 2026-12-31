@@ -687,6 +687,18 @@ CRenderTarget::CRenderTarget()
 
 		create_view_history(SampleCount);
 
+		// PiP scopes: same as the textures the lens shaders read these from
+		if (RImplementation.o.ssfx_core)
+		{
+			rt_pip_position.create("$user$pip_position", w_target, h_target, D3DFMT_A16B16G16R16F);
+			rt_pip_heat.create("$user$pip_heat", w_target, h_target, D3DFMT_A8R8G8B8);
+		}
+		else
+		{
+			rt_pip_position.create("$user$pip_position", w, h, D3DFMT_A16B16G16R16F, SampleCount);
+			rt_pip_heat.create("$user$pip_heat", w, h, D3DFMT_A8R8G8B8, SampleCount);
+		}
+
 		if (RImplementation.o.dx10_msaa)
 		{
             rt_Generic_0_r.create(r2_RT_generic0_r, w, h, ps_r4_hdr10_on ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8, SampleCount);

@@ -94,6 +94,17 @@ void CRenderTarget::select_view_history()
 	}
 }
 
+void CRenderTarget::save_pip_view_data()
+{
+	const ref_rt& position = RImplementation.o.ssfx_core ? rt_upscaled_pos : rt_Position;
+	const ref_rt& heat = RImplementation.o.ssfx_core ? rt_upscaled_heat : rt_Heat;
+	HW.pContext->CopyResource(rt_pip_position->pSurface, position->pSurface);
+	HW.pContext->CopyResource(rt_pip_heat->pSurface, heat->pSurface);
+	pip_view = Device.mView;
+	pip_inv_view = Device.mInvView;
+	pip_fov = Device.fFOV;
+}
+
 void CRenderTarget::phase_combine()
 {
 	PIX_EVENT_C(phase_combine, dx10_marker_combine);
@@ -646,6 +657,9 @@ void CRenderTarget::phase_combine()
     // Vanilla Path -------------------------------------------
     if (!RImplementation.o.ssfx_core)
     {
+        if (Device.m_SecondViewport.IsSVPFrame())
+            save_pip_view_data();
+
         if (scope_3D_fake_enabled)
         {
             PIX_EVENT(phase_3DSSReticle);
@@ -834,6 +848,7 @@ void CRenderTarget::phase_combine()
         {
             PIX_EVENT(SAVE_SCOPE_VIEW);
             HW.pContext->CopyResource(rt_secondVP->pSurface, rt_sceneAA->pSurface);
+            save_pip_view_data();
 
             t_LUM_src->surface_set(NULL);
             t_LUM_dest->surface_set(NULL);

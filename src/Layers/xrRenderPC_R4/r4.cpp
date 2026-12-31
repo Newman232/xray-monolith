@@ -140,7 +140,10 @@ static class cl_pos_decompress_params : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
-		float VertTan = -1.0f * tanf(deg2rad(Device.fFOV / 2.0f));
+		// PiP scopes: the lens reads the scope view's positions
+		const CRenderTarget* target = RImplementation.Target;
+		const float fov = target && target->pip_lens_pass ? target->pip_fov : Device.fFOV;
+		float VertTan = -1.0f * tanf(deg2rad(fov / 2.0f));
 		float HorzTan = - VertTan / Device.fASPECT;
 
 		RCache.set_c(C, HorzTan, VertTan, (2.0f * HorzTan) / (float)Device.dwWidth,
