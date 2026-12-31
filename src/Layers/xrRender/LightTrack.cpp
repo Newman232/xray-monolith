@@ -351,6 +351,9 @@ void CROS_impl::update_smooth(IRenderable* O)
 {
 	if (dwFrameSmooth == Device.dwFrame)
 		return;
+	// PiP scopes: nothing moved since the normal frame
+	if (Device.m_LensShared && dwFrameSmooth + 1 == Device.dwFrame)
+		return;
 
 	dwFrameSmooth = Device.dwFrame;
 	PROF_EVENT("CROS_impl::update_smooth", PROF_CAT(Rendering));

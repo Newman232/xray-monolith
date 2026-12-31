@@ -1412,12 +1412,14 @@ void CLevel::OnRender()
 	if (Device.m_SecondViewport.IsSVPFrame())
 		Render->RenderToTarget(Render->rtSVP);
 
-	if (use_reshade)
+	if (use_reshade && !Device.m_LensShared)
 	{
 		RENDER_SCOPE(reshade);
 		render_reshade_effects();
 	}
 
+	// The lens already has its picture, and this frame isn't shown
+	if (!Device.m_LensShared)
 	{
 		RENDER_SCOPE(ui_hud);
 		HUD().RenderUI();

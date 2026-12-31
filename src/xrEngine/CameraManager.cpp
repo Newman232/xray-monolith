@@ -500,6 +500,8 @@ void CCameraManager::ApplyDevice(float _viewport_near)
 	// projection
 	Device.fFOV = m_cam_info.fFov;
 	Device.fASPECT = m_cam_info.fAspect;
+	Device.m_LensNear = _viewport_near;
+	Device.m_LensFar = m_cam_info.fFar;
 	//--#SM+# Begin-- +SecondVP+
 	// Recalculate scene FOV for SecondVP frame
 	if (Device.m_SecondViewport.IsSVPFrame())

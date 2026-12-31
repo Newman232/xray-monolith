@@ -539,6 +539,7 @@ void dxRenderDeviceRender::Clear()
 }
 
 void DoAsyncScreenshot();
+extern ENGINE_API int ps_pip_fast_reflex;
 
 void dxRenderDeviceRender::End()
 {
@@ -591,6 +592,11 @@ void dxRenderDeviceRender::End()
 		if (ps_r__gpu_timeline)
 			gpu_timeline::frame_presented();
 # endif
+	}
+	else if (ps_pip_fast_reflex)
+	{
+		// Nothing is shown, so hand the work to the GPU now instead of with the next frame's
+		HW.pContext->Flush();
 	}
 	if (record)
 		record->present[1] = CPU::QPC();

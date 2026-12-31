@@ -332,9 +332,64 @@ void mt_FreezeThread(void *ptr) {
 	}
 }
 
+// PiP scopes
+ENGINE_API int ps_pip_fast_lens = 1;   // lens frames reuse the normal frame's game update
+ENGINE_API int ps_pip_fast_reflex = 1; // lens frames are never shown, so Reflex isn't told about them
+extern bool IsMainMenuActive();
+
+// Only the camera's field of view differs between a normal frame and the lens frame after it
+bool CRenderDevice::CanShareLensFrame()
+{
+	return ps_pip_fast_lens && m_ViewIndex == 0 && !m_SecondViewport.isCamReady && !dwPrecacheFrame && !Paused() &&
+		dwFrame >= m_LensHoldFrame && b_is_Active && !psDeviceFlags.test(rsConstantFPS) && !IsMainMenuActive() &&
+		g_pGamePersistent && g_pGamePersistent->m_pGShaderConstants->hud_params.y > 0.1f &&
+		g_pGameLevel && g_pGameLevel->bReady && g_pGameLevel->CurrentEntity();
+}
+
+static struct
+{
+	Fmatrix mProject, mInvProject, mFullTransform, mInvFullTransform;
+	float fFOV;
+} s_lens_saved;
+
+void CRenderDevice::LensCameraBegin()
+{
+	s_lens_saved.mProject = mProject;
+	s_lens_saved.mInvProject = mInvProject;
+	s_lens_saved.mFullTransform = mFullTransform;
+	s_lens_saved.mInvFullTransform = mInvFullTransform;
+	s_lens_saved.fFOV = fFOV;
+	m_LensTimeDelta = fTimeDelta;
+
+	// Everything that moves with time already moved in the normal frame
+	fTimeDelta = 0.f;
+
+	Fvector4& hud_params = g_pGamePersistent->m_pGShaderConstants->hud_params;
+	hud_params.w = 1.f;
+	fFOV = hud_params.y;
+	mProject.build_projection(deg2rad(fFOV), fASPECT, m_LensNear, m_LensFar);
+	mInvProject.invert(mProject);
+	m_SecondViewport.isCamReady = true;
+}
+
+void CRenderDevice::LensCameraEnd()
+{
+	mProject = s_lens_saved.mProject;
+	mInvProject = s_lens_saved.mInvProject;
+	mFullTransform = s_lens_saved.mFullTransform;
+	mInvFullTransform = s_lens_saved.mInvFullTransform;
+	fFOV = s_lens_saved.fFOV;
+	fTimeDelta = m_LensTimeDelta;
+	g_pGamePersistent->m_pGShaderConstants->hud_params.w = 0.f;
+	m_SecondViewport.isCamReady = false;
+	m_LensShared = false;
+}
+
 void CRenderDevice::SetStreamlineMarker(sl::PCLMarker marker)
 {
 #if defined(STATIC_RENDERER_R4)
+	if (m_LensFrame && ps_pip_fast_reflex)
+		return;
 	if (PCL_currentFrame)
 		slPCLSetMarker(marker, *PCL_currentFrame);
 #else
@@ -439,18 +494,29 @@ void CRenderDevice::on_idle()
 		Device.seqParallelBeforRender.clear();
 	}
 
+	m_LensFrame = m_SecondViewport.IsSVPActive() && (dwFrame + 1) % m_SecondViewport.GetSVPFrameDelay() == 0;
+	m_LensShared = m_LensFrame && CanShareLensFrame();
+
+	// The perf hub reads the last recorded frame in seqFrame, which a shared lens frame doesn't run
+	const bool record_gate = frame_record_on;
+	if (m_LensShared)
+		frame_record_on = false;
+
 	// The perf hub raises the gate in seqFrame, so it holds from FrameMove to the next
 	if (frame_record_on)
 		frame_record.start = CPU::QPC();
 	FrameMove();
 	const bool record = frame_record_on;
 
-    if (g_pGamePersistent != nullptr)
-    {
-        PROF_EVENT("Update Particles", PROF_CAT(VFX));
-        g_pGamePersistent->UpdateParticles();
-    }
-    secondary_tasks.run(&XRay::Engine::PreRenderThread);
+	if (!m_LensShared)
+	{
+		if (g_pGamePersistent != nullptr)
+		{
+			PROF_EVENT("Update Particles", PROF_CAT(VFX));
+			g_pGamePersistent->UpdateParticles();
+		}
+		secondary_tasks.run(&XRay::Engine::PreRenderThread);
+	}
 
 	// Precache
 	if (dwPrecacheFrame)
@@ -568,16 +634,18 @@ void CRenderDevice::on_idle()
 	Device.LuaGCCount = 0;
 
 #if defined(STATIC_RENDERER_R4)
-    if (PCL_currentFrame)
+    if (PCL_currentFrame && !(m_LensFrame && ps_pip_fast_reflex))
         slReflexSleep(*PCL_currentFrame);
 #endif
 
-	secondary_tasks.run(&XRay::Engine::GameThread);
+	if (!m_LensShared)
+		secondary_tasks.run(&XRay::Engine::GameThread);
 	
 	if (record)
 		frame_record.cap[0] = CPU::QPC();
 #ifdef ECO_RENDER // ECO_RENDER START
-	if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
+	// A lens frame and the normal frame after it are one shown frame
+	if (!m_LensFrame && (Device.Paused() || IsMainMenuActive() || ps_framelimiter))
 	{
 		PROF_EVENT("Eco Render", PROF_CAT(Wait));
 
@@ -616,7 +684,7 @@ void CRenderDevice::on_idle()
 		seqRender.Process(rp_Render);
 		STOP_PROFILE;
 
-		if (psDeviceFlags.test(rsCameraPos) || psDeviceFlags.test(rsStatistic) || Statistic->errors.size())
+		if (!m_LensShared && (psDeviceFlags.test(rsCameraPos) || psDeviceFlags.test(rsStatistic) || Statistic->errors.size()))
 		{
 			PROF_EVENT("Draw statistics", PROF_CAT(Debug));
 			RENDER_SCOPE(stats);
@@ -648,6 +716,12 @@ void CRenderDevice::on_idle()
 	{
 		frame_record.join[1] = CPU::QPC();
 		frame_record.frame = dwFrame;
+	}
+
+	if (m_LensShared)
+	{
+		LensCameraEnd();
+		frame_record_on = record_gate;
 	}
 
 	if (psLua_ParallelGC_debug && psLua_ParallelGC && Device.LuaGCDebug)
@@ -797,6 +871,12 @@ void CRenderDevice::FrameMove()
 	dwFrame++;
 	Core.dwFrame = dwFrame;
 	renderdoc_poll_captures();
+	if (m_LensShared)
+	{
+		// The timers keep running, so the next normal frame's time step covers this frame too
+		LensCameraBegin();
+		return;
+	}
 	dwTimeContinual = TimerMM.GetElapsed_ms() - app_inactive_time;
 	if (psDeviceFlags.test(rsConstantFPS))
 	{

@@ -151,6 +151,14 @@ public:
 	u32 m_ViewIndex = 0;          // view drawn by this frame
 	bool m_ViewReset = false;     // that view has no usable previous frame
 	bool m_ViewAfterScope = false; // the previous frame was the scope view's
+	// PiP scopes: a lens frame is the frame that draws the scope view
+	bool m_LensFrame = false;
+	// This lens frame draws the same moment as the normal frame before it, without a game update of its own
+	bool m_LensShared = false;
+	float m_LensTimeDelta = 0.f;  // that normal frame's time step, fTimeDelta is 0 meanwhile
+	float m_LensNear = 0.2f;      // clip planes of the last applied camera
+	float m_LensFar = 1000.f;
+	u32 m_LensHoldFrame = 0;      // lens frames update the game as usual until this frame
 	u32 m_JitterIndex = 0;
 	u32 m_JitterIndex_prev = 0;
 
@@ -392,6 +400,9 @@ public:
 	void Clear();
 	void End();
 	void FrameMove();
+	bool CanShareLensFrame(); // PiP scopes
+	void LensCameraBegin();
+	void LensCameraEnd();
 
 	void overdrawBegin();
 	void overdrawEnd();

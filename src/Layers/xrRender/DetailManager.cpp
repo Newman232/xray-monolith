@@ -542,8 +542,11 @@ void CDetailManager::Render()
 	static float factor = _factor;
 	static float lastTime = 0.0f;
 	float fTimeDelta = Device.fTimeDelta - lastTime; fTimeDelta *= 0.5f;
-	factor += clampr(_factor - factor, -fTimeDelta, fTimeDelta);
-	lastTime = Device.fTimeDelta;
+	if (!Device.m_LensShared)
+	{
+		factor += clampr(_factor - factor, -fTimeDelta, fTimeDelta);
+		lastTime = Device.fTimeDelta;
+	}
 #else
 	float factor			= 0.3f;
 #endif

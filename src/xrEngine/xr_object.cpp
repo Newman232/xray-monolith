@@ -401,7 +401,8 @@ void CObject::UpdateCL()
 		float dist = Device.vCameraPosition.distance_to_sqr(Position());
 		if (dist < CROW_RADIUS * CROW_RADIUS)
 			MakeMeCrow();
-		else if ((Visual() && Visual()->getVisData().hom_frame + 2 > Device.dwFrame) && (dist < CROW_RADIUS2 *
+		// PiP scopes: a lens frame in between may not have drawn what the normal view sees
+		else if ((Visual() && Visual()->getVisData().hom_frame + (Device.m_ViewIndex ? 3 : 2) > Device.dwFrame) && (dist < CROW_RADIUS2 *
 			CROW_RADIUS2))
 			MakeMeCrow();
 	}

@@ -8,8 +8,9 @@
 
 // Vars to store wind prev frame data ( Motion vectors )
 static u32 prev_frame = -1;
-static float prev_time = 0;
-static Fvector4	prev_dir1 = { 0, 0, 0 }, prev_dir2 = { 0, 0, 0 };
+// PiP scopes: one set per view, each view's motion is measured from its own last frame
+static float prev_times[2] = { 0, 0 };
+static Fvector4	prev_dirs1[2] = {}, prev_dirs2[2] = {};
 
 const int quant = 16384;
 extern int r2_detail_instancing_buffer_size;
@@ -146,9 +147,21 @@ void CDetailManager::hw_Render(light* L)
 	float tm_rot1 = m_time_rot_1;
 	float tm_rot2 = m_time_rot_2;
 
+	float& prev_time = prev_times[Device.m_ViewIndex];
+	Fvector4& prev_dir1 = prev_dirs1[Device.m_ViewIndex];
+	Fvector4& prev_dir2 = prev_dirs2[Device.m_ViewIndex];
+
 	Fvector4 dir1, dir2;
 	dir1.set(_sin(tm_rot1), 0, _cos(tm_rot1), 0).normalize().mul(swing_current.amp1);
 	dir2.set(_sin(tm_rot2), 0, _cos(tm_rot2), 0).normalize().mul(swing_current.amp2);
+
+	// The view has no last frame to measure from
+	if (Device.m_ViewReset && prev_frame != Device.dwFrame)
+	{
+		prev_time = m_time_pos;
+		prev_dir1.set(dir1);
+		prev_dir2.set(dir2);
+	}
 
 	// Setup geometry and DMA
 	RCache.set_CullMode(CULL_NONE);

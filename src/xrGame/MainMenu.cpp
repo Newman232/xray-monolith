@@ -590,6 +590,8 @@ void CMainMenu::Screenshot(IRender_interface::ScreenshotMode mode, LPCSTR name)
 		};
 		// Scope frames are not presented, so the back buffer keeps the older picture for one more frame
 		m_screenshotFrame = Device.dwFrame + (Device.m_SecondViewport.IsSVPActive() ? 2 : 1);
+		// The picture is taken in a game update after a shown frame, which shared lens frames leave no room for
+		Device.m_LensHoldFrame = Device.dwFrame + 6;
 		m_Flags.set(flRestoreConsole, Console->bVisible);
 		Console->Hide();
 	}

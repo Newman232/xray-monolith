@@ -298,7 +298,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
         // PiP scopes: both views use the same maps, and a map only holds the shadows of what its own view can see. The
         // normal view sees everything the scope does but not the other way round, so a map that is kept for more than
         // one frame is only redrawn by the normal view.
-        const bool scope_reuse = Device.m_ViewIndex == 1 && ps_ssfx_sun_delay[cascade_ind] >= 1.f;
+        const bool scope_reuse = Device.m_ViewIndex == 1 && (ps_ssfx_sun_delay[cascade_ind] >= 1.f || Device.m_LensShared);
 
         if (scope_reuse || Device.dwFrame <= m_sun_frame[cascade_ind])
             RenderSMAP = false;
