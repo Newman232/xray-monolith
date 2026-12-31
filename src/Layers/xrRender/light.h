@@ -110,6 +110,19 @@ public:
 		float		distance;
 	}				vis;
 
+#ifdef USE_DX11
+	// PiP scopes: the test above for the view that isn't being drawn
+	struct _vis_other {
+		u32			frame2test = 0;
+		ID3DQuery*	Q = nullptr;
+		bool		visible = true;
+		bool		pending = false;
+	}				vis_other;
+	u32				vis_view = 0;	// view that vis belongs to
+
+	void			vis_select_view			();
+#endif
+
 	union			_xform	{
 		struct		_D		{
 			Fmatrix						combine	;

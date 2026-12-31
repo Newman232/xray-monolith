@@ -67,6 +67,9 @@ light::~light()
 	RImplementation.v_all_lights.erase(this);
 	for (int f = 0; f < 6; f++) xr_delete(omnipart[f]);
 	_RELEASE(vis.Q);
+#ifdef USE_DX11
+	_RELEASE(vis_other.Q);
+#endif
 #endif // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 	set_active(false);
 

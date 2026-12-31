@@ -9,8 +9,43 @@ const u32 delay_large_min = 10;
 const u32 delay_large_max = 20;
 const u32 cullfragments = 4;
 
+#ifdef USE_DX11
+// PiP scopes: the scope sees less than the normal view. With one shared answer, a light beside the scope's view, or one
+// side of a point light, was marked hidden by the scope and then went dark in the normal view too.
+void light::vis_select_view()
+{
+    const u32 view = Device.m_ViewIndex;
+    if (vis_view != view)
+    {
+        if (!vis_other.Q && FAILED(CreateQuery(&vis_other.Q, D3DQUERYTYPE_OCCLUSION)))
+        {
+            vis_other.Q = nullptr;
+            return;
+        }
+
+        std::swap(vis.frame2test, vis_other.frame2test);
+        std::swap(vis.Q, vis_other.Q);
+        std::swap(vis.visible, vis_other.visible);
+        std::swap(vis.pending, vis_other.pending);
+        vis_view = view;
+    }
+
+    // The answer from the last time the scope was used is out of date
+    if (view == 1 && Device.m_ViewReset)
+    {
+        vis.frame2test = 0;
+        vis.visible = true;
+        vis.pending = false;
+    }
+}
+#endif
+
 void light::vis_prepare()
 {
+#ifdef USE_DX11
+    vis_select_view();
+#endif
+
     if (int(indirect_photons) != ps_r2_GI_photons)
         gi_generate();
 
