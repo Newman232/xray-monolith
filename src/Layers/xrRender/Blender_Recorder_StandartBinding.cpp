@@ -635,6 +635,14 @@ static class cl_screen_params : public R_constant_setup
 	virtual void setup(R_constant* C)
 	{
 		float fov = float(Device.fFOV);
+#if defined(USE_DX11)
+		// PiP scopes: the lens shaders work out the zoom from this, but only the lens is zoomed
+		if (RImplementation.Target->pip_lens_pass)
+		{
+			const auto& data = *g_pGamePersistent->m_pGShaderConstants;
+			fov += (data.hud_fov_params.w - fov) * clampr(data.hud_params.x, 0.f, 1.f);
+		}
+#endif
 		float aspect = float(Device.fASPECT);
 		result.set(fov, aspect, tan(deg2rad(fov) / 2), g_pGamePersistent->Environment().CurrentEnv->far_plane * 0.75f);
 		RCache.set_c(C, result);
@@ -1481,15 +1489,24 @@ static class vignette_control : public R_constant_setup
 class bus_binder : public R_constant_setup
 {
 	ShaderBus::lane* lane;
+	const bool lens_zoom; // 3DSS: how much the lens enlarges its picture
 
 public:
-	bus_binder(ShaderBus::lane* l) : lane(l)
+	bus_binder(ShaderBus::lane* l) : lane(l), lens_zoom(0 == xr_strcmp(l->hlsl, "bus_s3ds_zoom"))
 	{
 	}
 
 	virtual void setup(R_constant* C)
 	{
 		lane->bound_frame = Device.dwFrame;
+#if defined(USE_DX11)
+		// PiP scopes: the scope view is shown as it is
+		if (lens_zoom && RImplementation.Target->pip_lens_pass)
+		{
+			RCache.set_c(C, 1.f, lane->bound.y, lane->bound.z, lane->bound.w);
+			return;
+		}
+#endif
 		RCache.set_c(C, lane->bound.x, lane->bound.y, lane->bound.z, lane->bound.w);
 	}
 };
