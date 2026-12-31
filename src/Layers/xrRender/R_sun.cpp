@@ -303,6 +303,10 @@ void CRender::render_sun_cascade(u32 cascade_ind)
             m_sun_savematrix[cascade_ind] = cull_xform;
         }
         fuckingsun->X.D.combine = m_sun_savematrix[cascade_ind];
+
+        // PiP scopes: a map that isn't redrawn this frame was placed for an earlier frame, often the other view's.
+        // Light the area that map covers, not the area a new one would. The next cascade fills in the rest.
+        cascade.xform = m_sun_savematrix[cascade_ind];
     }
 
     if (RenderSMAP)
