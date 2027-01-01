@@ -340,7 +340,9 @@ void CAI_Crow::UpdateCL()
 
 void CAI_Crow::renderable_Render(IDSGraphManager* DM)
 {
-	UpdateWorkload(Device.fTimeDelta);
+	// PiP scopes: a shared lens frame draws the same moment as the normal frame before it
+	if (!Device.m_LensShared)
+		UpdateWorkload(Device.fTimeDelta);
 	inherited::renderable_Render(DM);
 	o_workload_rframe = Device.dwFrame;
 }
@@ -442,7 +444,9 @@ void CAI_Crow::shedule_Update(u32 DT)
 	m_Sounds.m_idle.SetPosition(Position());
 
 	// work
-	if (o_workload_rframe == (Device.dwFrame - 1));
+	// PiP scopes: a lens frame in between may not have drawn what the normal view sees
+	const bool after_lens = Device.m_ViewHistory[1].frame == Device.dwFrame - 1;
+	if (o_workload_rframe == (Device.dwFrame - 1) || (after_lens && o_workload_rframe == (Device.dwFrame - 2)));
 	else UpdateWorkload(fDT);
 #ifdef DEBUG
 	VERIFY2(valid_pos( Position() ), dbg_valide_pos_string(Position(),this," CAI_Crow::shedule_Update\t\t(u32 DT)"));
